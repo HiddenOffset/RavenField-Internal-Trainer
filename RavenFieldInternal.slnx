@@ -3,5 +3,5 @@
     <Platform Name="x64" />
     <Platform Name="x86" />
   </Configurations>
-  <Project Path="RavenFieldInternal.vcxproj" />
+  <Project Path="RavenFieldInternal.vcxproj" Id="7be159df-ed1c-47d8-a8e3-fbd26fe48066" />
 </Solution>
