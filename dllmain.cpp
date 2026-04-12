@@ -33,15 +33,6 @@ bool init = false;
 bool bAmmo = false;
 bool wasAmmoOn = false;
 int originalAmmo = -1;
-
-bool bHealth = false;
-bool wasHealthOn = false;
-float originalHealth = -1.0f;
-
-bool bSpread = false;
-bool wasSpreadOn = false;
-float originalSpread = -1.0f;
-
 bool bMenuOpen = true; // Toggle the menu itself
 
 // Hook definitions
@@ -209,9 +200,7 @@ DWORD WINAPI HackThread(HMODULE hModule)
         if (unityPlayerBase)
         {
             uintptr_t ammoAddr = mem::findDMAAddy(unityPlayerBase + 0x01A6D6A0, { 0x128, 0x38, 0x60, 0x110, 0xA0, 0x14C });
-            
-            // Validate that the final address returned actually exists and is safe to write to.
-            if (ammoAddr && !IsBadWritePtr((void*)ammoAddr, sizeof(int)))
+            if (ammoAddr)
             {
                 int* ammo = (int*)ammoAddr;
                 if (bAmmo)
@@ -220,9 +209,6 @@ DWORD WINAPI HackThread(HMODULE hModule)
                     *ammo = 999;
                 }
                 else
-                {
-
-                }
                 {
                     if (wasAmmoOn) { if (originalAmmo != -1) *ammo = originalAmmo; wasAmmoOn = false; }
                 }

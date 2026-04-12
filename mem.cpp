@@ -53,15 +53,7 @@ namespace mem
 		uintptr_t addr = ptr;
 		for (unsigned int i = 0; i < offsets.size(); ++i)
 		{
-			// Safely check if we can read the memory before moving forward.
-			if (IsBadReadPtr((void*)addr, sizeof(uintptr_t)))
-				return 0;
-
-			addr = *(uintptr_t*)addr; // Dereference safely
-			
-			if (addr == 0) // If the pointer is fundamentally null, abort
-				return 0;
-
+			addr = *(uintptr_t*)addr; // Dereference directly instead of ReadProcessMemory
 			addr += offsets[i];
 		}
 		return addr;
