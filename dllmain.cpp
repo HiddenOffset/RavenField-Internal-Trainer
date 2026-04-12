@@ -199,19 +199,36 @@ DWORD WINAPI HackThread(HMODULE hModule)
         // Ammo Memory Logic
         if (unityPlayerBase)
         {
+            // This runs 100 times a second. It will be 0 in the menu, and valid in-game.
             uintptr_t ammoAddr = mem::findDMAAddy(unityPlayerBase + 0x01A6D6A0, { 0x128, 0x38, 0x60, 0x110, 0xA0, 0x14C });
+            
             if (ammoAddr)
             {
                 int* ammo = (int*)ammoAddr;
                 if (bAmmo)
                 {
-                    if (!wasAmmoOn) { originalAmmo = *ammo; wasAmmoOn = true; }
+                    if (!wasAmmoOn) 
+                    { 
+                        originalAmmo = *ammo; 
+                        wasAmmoOn = true; 
+                    }
                     *ammo = 999;
                 }
                 else
                 {
-                    if (wasAmmoOn) { if (originalAmmo != -1) *ammo = originalAmmo; wasAmmoOn = false; }
+                    if (wasAmmoOn) 
+                    { 
+                        if (originalAmmo != -1) *ammo = originalAmmo; 
+                        wasAmmoOn = false; 
+                    }
                 }
+            }
+            else
+            {
+                // CRUCIAL ADDITION: 
+                // We are in the menu (addr is 0). Reset the toggle state so next 
+                // time we join a game, it gets a fresh 'originalAmmo' value.
+                wasAmmoOn = false;
             }
         }
         Sleep(10);

@@ -19,15 +19,27 @@ namespace mem
 		PatchEx(dst, nopArray, size, hProcess);
 		delete[] nopArray;
 	}
-	uintptr_t findDMAAddy(HANDLE hProc, uintptr_t ptr, std::vector<unsigned int> offsets)
+
+	// 1. A pure C-style helper function to handle the dangerous memory reading.
+	// Because it only uses plain pointers and integers, it doesn't require C++ unwinding, avoiding C2712.
+	static uintptr_t findDMAAddy_Safe(uintptr_t ptr, const unsigned int* offsets, size_t size)
 	{
 		uintptr_t addr = ptr;
-		for (unsigned int i = 0; i < offsets.size(); ++i)
+		__try 
 		{
-			ReadProcessMemory(hProc, (BYTE*)addr, &addr, sizeof(addr), 0);
-			addr += offsets[i];
+			for (size_t i = 0; i < size; ++i)
+			{
+				if (!addr) return 0;
+				addr = *(uintptr_t*)addr;
+				if (!addr) return 0;
+				addr += offsets[i];
+			}
+			return addr;
 		}
-		return addr;
+		__except (EXCEPTION_EXECUTE_HANDLER) 
+		{
+			return 0; // Caught a bad read, fail safely
+		}
 	}
 
 	//internal versions of patching functions that operate on the current process
@@ -50,14 +62,10 @@ namespace mem
 
 	uintptr_t mem::findDMAAddy(uintptr_t ptr, std::vector<unsigned int> offsets)
 	{
-		uintptr_t addr = ptr;
-		for (unsigned int i = 0; i < offsets.size(); ++i)
-		{
-			addr = *(uintptr_t*)addr; // Dereference directly instead of ReadProcessMemory
-			addr += offsets[i];
-		}
-		return addr;
+		// Pass the raw data of the vector to the safe C-style helper
+		return findDMAAddy_Safe(ptr, offsets.data(), offsets.size());
 	}
 }
+
 
 
