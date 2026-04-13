@@ -33,6 +33,24 @@ bool init = false;
 bool bAmmo = false;
 bool wasAmmoOn = false;
 int originalAmmo = -1;
+
+bool bHealth = false;
+bool wasHealthOn = false;
+float originalHealth = -1.0f;
+
+bool bSpread = false;
+bool wasSpreadOn = false;
+
+bool bOverheat = false;
+
+bool bNoFall = false;
+bool wasNoFallOn = false;
+
+bool bNoBob = false;
+bool wasNoBobOn = false;
+
+float speedMulti = 1.0f;
+
 bool bMenuOpen = true; // Toggle the menu itself
 
 // Hook definitions
@@ -93,11 +111,28 @@ HRESULT __stdcall Hooked_Present(IDXGISwapChain* pSwapChain, UINT SyncInterval, 
         ImGui::Text("Press INSERT to toggle menu");
         ImGui::Separator();
 
+        // Checkbox for Health hack
+        ImGui::Checkbox("Infinite Health [numpad 1]", &bHealth);
+
         // Checkbox for Ammo hack
-        if (ImGui::Checkbox("Infinite Ammo [NUMPAD 2]", &bAmmo))
-        {
-            // If we toggled it via mouse, the logic loop will catch `bAmmo` and handle it
-        }
+        ImGui::Checkbox("Infinite Ammo [numpad 2]", &bAmmo);
+
+        // Checkbox for Spread hack
+        ImGui::Checkbox("Spread [numpad 3]", &bSpread);
+
+        // Checkbox for No Overheat hack
+        ImGui::Checkbox("No Overheat [numpad 4]", &bOverheat);
+
+        // Checkbox for No Fall hack
+        ImGui::Checkbox("No Fall [numpad 5]", &bNoFall);
+
+        // Checkbox for No Bob hack
+        ImGui::Checkbox("NoBob [numpad 6]", &bNoBob);
+
+        // Slider for Speed (Label above the slider)
+        ImGui::Text("Player Speed Multiplier");
+        // "##" tells ImGui to hide the label off to the right
+        ImGui::SliderFloat("##speedslider", &speedMulti, 1.0f, 10.0f);
 
         ImGui::Separator();
         ImGui::TextColored(ImVec4(1, 0, 0, 1), "Press END to Eject");
@@ -143,14 +178,13 @@ DWORD WINAPI HackThread(HMODULE hModule)
     }
 
     // 1. Hooking DirectX 11
-    // To hook ID3D11, we create a dummy swapchain to get the virtual table address of 'Present' (Index 8)
     D3D_FEATURE_LEVEL featureLevel = D3D_FEATURE_LEVEL_11_0;
     DXGI_SWAP_CHAIN_DESC swapChainDesc;
     ZeroMemory(&swapChainDesc, sizeof(swapChainDesc));
     swapChainDesc.BufferCount = 1;
     swapChainDesc.BufferDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
     swapChainDesc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
-    swapChainDesc.OutputWindow = gameWindow; // <-- Used resolved gameWindow instead of GetForegroundWindow()
+    swapChainDesc.OutputWindow = gameWindow;
     swapChainDesc.SampleDesc.Count = 1;
     swapChainDesc.Windowed = TRUE;
     swapChainDesc.SwapEffect = DXGI_SWAP_EFFECT_DISCARD;
@@ -163,16 +197,13 @@ DWORD WINAPI HackThread(HMODULE hModule)
         nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, 0, &featureLevel, 1,
         D3D11_SDK_VERSION, &swapChainDesc, &dummySwapChain, &dummyDevice, nullptr, &dummyContext)))
     {
-        // Fail silently or handle error
         FreeLibraryAndExitThread(hModule, 0);
         return 0;
     }
 
-    // 'Present' is at index 8 of the swapchain's virtual method table
     void** pVTable = *reinterpret_cast<void***>(dummySwapChain);
     void* presentAddress = pVTable[8];
 
-    // Cleanup dummy device
     dummySwapChain->Release();
     dummyDevice->Release();
     dummyContext->Release();
@@ -193,15 +224,28 @@ DWORD WINAPI HackThread(HMODULE hModule)
         // Hotkey to toggle menu visibility
         if (GetAsyncKeyState(VK_INSERT) & 1) bMenuOpen = !bMenuOpen;
 
+        // Hotkey for Health
+        if (GetAsyncKeyState(VK_NUMPAD1) & 1) bHealth = !bHealth;
+
         // Hotkey for Ammo
         if (GetAsyncKeyState(VK_NUMPAD2) & 1) bAmmo = !bAmmo;
 
-        // Ammo Memory Logic
+        // Hotkey for Spread
+        if (GetAsyncKeyState(VK_NUMPAD3) & 1) bSpread = !bSpread;
+
+        // Hotkey for No Overheat
+        if (GetAsyncKeyState(VK_NUMPAD4) & 1) bOverheat = !bOverheat;
+
+        // Hotkey for No Fall
+        if (GetAsyncKeyState(VK_NUMPAD5) & 1) bNoFall = !bNoFall;
+
+        // Hotkey for No Bob
+        if (GetAsyncKeyState(VK_NUMPAD6) & 1) bNoBob = !bNoBob;
+
         if (unityPlayerBase)
         {
-            // This runs 100 times a second. It will be 0 in the menu, and valid in-game.
+            // Ammo Memory Logic
             uintptr_t ammoAddr = mem::findDMAAddy(unityPlayerBase + 0x01A6D6A0, { 0x128, 0x38, 0x60, 0x110, 0xA0, 0x14C });
-            
             if (ammoAddr)
             {
                 int* ammo = (int*)ammoAddr;
@@ -214,21 +258,146 @@ DWORD WINAPI HackThread(HMODULE hModule)
                     }
                     *ammo = 999;
                 }
-                else
-                {
-                    if (wasAmmoOn) 
-                    { 
-                        if (originalAmmo != -1) *ammo = originalAmmo; 
-                        wasAmmoOn = false; 
-                    }
+                else if (wasAmmoOn) 
+                { 
+                    if (originalAmmo != -1) *ammo = originalAmmo; 
+                    wasAmmoOn = false; 
                 }
             }
             else
             {
-                // CRUCIAL ADDITION: 
-                // We are in the menu (addr is 0). Reset the toggle state so next 
-                // time we join a game, it gets a fresh 'originalAmmo' value.
                 wasAmmoOn = false;
+            }
+
+            // Health Memory Logic
+            uintptr_t healthAddr = mem::findDMAAddy(unityPlayerBase + 0x01A6D6A0, { 0x128, 0x38, 0x60, 0x110, 0x128 });
+            if (healthAddr)
+            {
+                float* health = (float*)healthAddr;
+                if (bHealth)
+                {
+                    if (!wasHealthOn)
+                    {
+                        originalHealth = *health;
+                        wasHealthOn = true;
+                    }
+                    *health = 999.0f;
+                }
+                else if (wasHealthOn)
+                {
+                    if (originalHealth != -1.0f) *health = originalHealth;
+                    wasHealthOn = false;
+                }
+            }
+            else
+            {
+                wasHealthOn = false;
+            }
+
+            // Spread Memory Logic
+            uintptr_t spreadAddr = mem::findDMAAddy(unityPlayerBase + 0x01A6D6A0, { 0x128, 0x38, 0x60, 0x110, 0xA0, 0x1A0 });
+            if (spreadAddr)
+            {
+                float* spread = (float*)spreadAddr;
+                if (bSpread)
+                {
+                    if (!wasSpreadOn)
+                    {
+                        wasSpreadOn = true;
+                    }
+                    *spread = -10.0f;
+                }
+                else if (wasSpreadOn)
+                {
+                    *spread = 0.0f;
+                    wasSpreadOn = false;
+                }
+            }
+            else
+            {
+                wasSpreadOn = false;
+            }
+
+            // No Overheat Memory Logic
+            uintptr_t overheatAddr = mem::findDMAAddy(unityPlayerBase + 0x01A6D6A0, { 0x128, 0x38, 0x60, 0x110, 0xA0, 0x1B4 });
+            if (overheatAddr)
+            {
+                float* overheat = (float*)overheatAddr;
+                if (bOverheat)
+                {
+                    *overheat = 0.0f;
+                }
+            }
+
+            // No Fall Memory Logic
+            uintptr_t maxBalanceAddr = mem::findDMAAddy(unityPlayerBase + 0x01A6D6A0, { 0x128, 0x38, 0x60, 0x110, 0x134 });
+            uintptr_t balanceAddr = mem::findDMAAddy(unityPlayerBase + 0x01A6D6A0, { 0x128, 0x38, 0x60, 0x110, 0x130 });
+            if (maxBalanceAddr && balanceAddr)
+            {
+                float* maxBalance = (float*)maxBalanceAddr;
+                float* balance = (float*)balanceAddr;
+                
+                if (bNoFall)
+                {
+                    if (!wasNoFallOn)
+                    {
+                        wasNoFallOn = true;
+                    }
+                    *maxBalance = 9999.0f;
+                    *balance = 9999.0f;
+                }
+                else if (wasNoFallOn)
+                {
+                    *maxBalance = 100.0f;
+                    *balance = 100.0f;
+                    wasNoFallOn = false;
+                }
+            }
+            else
+            {
+                wasNoFallOn = false;
+            }
+
+            // No Bob Memory Logic (Walk, Sprint, Prone)
+            uintptr_t walkBobAddr = mem::findDMAAddy(unityPlayerBase + 0x01A6D6A0, { 0x128, 0x38, 0x60, 0x110, 0xA0, 0x138 });
+            uintptr_t sprintBobAddr = mem::findDMAAddy(unityPlayerBase + 0x01A6D6A0, { 0x128, 0x38, 0x60, 0x110, 0xA0, 0x13C });
+            uintptr_t proneBobAddr = mem::findDMAAddy(unityPlayerBase + 0x01A6D6A0, { 0x128, 0x38, 0x60, 0x110, 0xA0, 0x140 });
+
+            if (walkBobAddr && sprintBobAddr && proneBobAddr)
+            {
+                float* walkBob = (float*)walkBobAddr;
+                float* sprintBob = (float*)sprintBobAddr;
+                float* proneBob = (float*)proneBobAddr;
+
+                if (bNoBob)
+                {
+                    if (!wasNoBobOn)
+                    {
+                        wasNoBobOn = true;
+                    }
+                    *walkBob = 0.0f;
+                    *sprintBob = 0.0f;
+                    *proneBob = 0.0f;
+                }
+                else if (wasNoBobOn)
+                {
+                    *walkBob = 1.0f;
+                    *sprintBob = 1.0f;
+                    *proneBob = 1.0f;
+                    wasNoBobOn = false;
+                }
+            }
+            else
+            {
+                wasNoBobOn = false;
+            }
+
+            // Speed Multiplier Memory Logic
+            uintptr_t speedAddr = mem::findDMAAddy(unityPlayerBase + 0x01A6D6A0, { 0x128, 0x38, 0x60, 0x110, 0x360 });
+            if (speedAddr)
+            {
+                float* speed = (float*)speedAddr;
+                *speed = speedMulti;
             }
         }
         Sleep(10);
