@@ -46,14 +46,6 @@ bool bOverheat = false;
 bool bNoFall = false;
 bool wasNoFallOn = false;
 
-bool bNoBob = false;
-bool wasNoBobOn = false;
-
-bool bNoSway = false;
-bool wasNoSwayOn = false;
-// Add near other globals
-int noSwayVariant = 0; // 0 = none, 1 = F0 7C 8E, 2 = 80 7B 8E E5
-
 float speedMulti = 1.0f;
 
 bool bMenuOpen = true; // Toggle the menu itself
@@ -111,7 +103,7 @@ HRESULT __stdcall Hooked_Present(IDXGISwapChain* pSwapChain, UINT SyncInterval, 
     // ====== DRAW YOUR GUI ======
     if (bMenuOpen)
     {
-        ImGui::Begin("Ravenfield Internal Cheat", &bMenuOpen, ImGuiWindowFlags_AlwaysAutoResize);
+        ImGui::Begin("1.0 by hiddenOffset", &bMenuOpen, ImGuiWindowFlags_AlwaysAutoResize);
         
         ImGui::Text("Press INSERT to toggle menu");
         ImGui::Separator();
@@ -130,10 +122,6 @@ HRESULT __stdcall Hooked_Present(IDXGISwapChain* pSwapChain, UINT SyncInterval, 
 
         // Checkbox for No Fall hack
         ImGui::Checkbox("No Fall [numpad 5]", &bNoFall);
-
-        // Checkbox for No Bob hack
-        ImGui::Checkbox("NoBob [numpad 6]", &bNoBob);
-        ImGui::Checkbox("NoSway [numpad 7]", &bNoSway);
 
         ImGui::Text("Player Speed Multiplier");
         ImGui::SliderFloat("##speedslider", &speedMulti, 1.0f, 10.0f);
@@ -243,11 +231,6 @@ DWORD WINAPI HackThread(HMODULE hModule)
         // Hotkey for No Fall
         if (GetAsyncKeyState(VK_NUMPAD5) & 1) bNoFall = !bNoFall;
 
-        // Hotkey for No Bob
-        if (GetAsyncKeyState(VK_NUMPAD6) & 1) bNoBob = !bNoBob;
-
-        // Hotkey for No Sway
-        if (GetAsyncKeyState(VK_NUMPAD7) & 1) bNoSway = !bNoSway;
 
         if (unityPlayerBase)
         {
@@ -363,96 +346,6 @@ DWORD WINAPI HackThread(HMODULE hModule)
             else
             {
                 wasNoFallOn = false;
-            }
-
-            // No Bob Memory Logic (Walk, Sprint, Prone)
-            uintptr_t walkBobAddr = mem::findDMAAddy(unityPlayerBase + 0x01A6D6A0, { 0x128, 0x38, 0x60, 0x110, 0xA0, 0x138 });
-            uintptr_t sprintBobAddr = mem::findDMAAddy(unityPlayerBase + 0x01A6D6A0, { 0x128, 0x38, 0x60, 0x110, 0xA0, 0x13C });
-            uintptr_t proneBobAddr = mem::findDMAAddy(unityPlayerBase + 0x01A6D6A0, { 0x128, 0x38, 0x60, 0x110, 0xA0, 0x140 });
-
-            if (walkBobAddr && sprintBobAddr && proneBobAddr)
-            {
-                float* walkBob = (float*)walkBobAddr;
-                float* sprintBob = (float*)sprintBobAddr;
-                float* proneBob = (float*)proneBobAddr;
-
-                if (bNoBob)
-                {
-                    if (!wasNoBobOn)
-                    {
-                        wasNoBobOn = true;
-                    }
-                    *walkBob = 0.0f;
-                    *sprintBob = 0.0f;
-                    *proneBob = 0.0f;
-                }
-                else if (wasNoBobOn)
-                {
-                    *walkBob = 1.0f;
-                    *sprintBob = 1.0f;
-                    *proneBob = 1.0f;
-                    wasNoBobOn = false;
-                }
-            }
-            else
-            {
-                wasNoBobOn = false;
-            }
-
-            // No Sway Memory Logic (NOP/Patch with runtime byte detection)
-            uintptr_t noSwayAddr = mem::findDMAAddy(
-                unityPlayerBase + 0x01A6D6A0,
-                { 0x128, 0x38, 0x60, 0x110, 0x20, 0x40, 0x48 }
-            );
-
-            if (noSwayAddr)
-            {
-                BYTE b0 = *(BYTE*)(noSwayAddr + 0);
-                BYTE b1 = *(BYTE*)(noSwayAddr + 1);
-                BYTE b2 = *(BYTE*)(noSwayAddr + 2);
-                BYTE b3 = *(BYTE*)(noSwayAddr + 3);
-
-                if (bNoSway)
-                {
-                    if (!wasNoSwayOn)
-                    {
-                        if (b0 == 0xF0 && b1 == 0x7C && b2 == 0x8E)
-                        {
-                            mem::Nop((BYTE*)noSwayAddr, 3);
-                            noSwayVariant = 1;
-                            wasNoSwayOn = true;
-                        }
-                        else if (b0 == 0x80 && b1 == 0x7B && b2 == 0x8E && b3 == 0xE5)
-                        {
-                            mem::Nop((BYTE*)noSwayAddr, 4);
-                            noSwayVariant = 2;
-                            wasNoSwayOn = true;
-                        }
-                    }
-                }
-                else if (wasNoSwayOn)
-                {
-                    if (noSwayVariant == 1)
-                    {
-                        mem::Patch((BYTE*)noSwayAddr, (BYTE*)"\xF0\x7C\x8E", 3);
-                    }
-                    else if (noSwayVariant == 2)
-                    {
-                        mem::Patch((BYTE*)noSwayAddr, (BYTE*)"\x80\x7B\x8E\xE5", 4);
-                    }
-
-                    wasNoSwayOn = false;
-                    noSwayVariant = 0;
-                }
-            }
-            else
-            {
-                // address invalid (menu/loading/etc.)
-                if (!bNoSway)
-                {
-                    wasNoSwayOn = false;
-                    noSwayVariant = 0;
-                }
             }
 
             // Speed Multiplier Memory Logic
