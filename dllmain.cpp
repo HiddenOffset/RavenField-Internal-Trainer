@@ -49,6 +49,11 @@ bool wasNoFallOn = false;
 bool bNoBob = false;
 bool wasNoBobOn = false;
 
+bool bNoSway = false;
+bool wasNoSwayOn = false;
+// Add near other globals
+int noSwayVariant = 0; // 0 = none, 1 = F0 7C 8E, 2 = 80 7B 8E E5
+
 float speedMulti = 1.0f;
 
 bool bMenuOpen = true; // Toggle the menu itself
@@ -128,10 +133,9 @@ HRESULT __stdcall Hooked_Present(IDXGISwapChain* pSwapChain, UINT SyncInterval, 
 
         // Checkbox for No Bob hack
         ImGui::Checkbox("NoBob [numpad 6]", &bNoBob);
+        ImGui::Checkbox("NoSway [numpad 7]", &bNoSway);
 
-        // Slider for Speed (Label above the slider)
         ImGui::Text("Player Speed Multiplier");
-        // "##" tells ImGui to hide the label off to the right
         ImGui::SliderFloat("##speedslider", &speedMulti, 1.0f, 10.0f);
 
         ImGui::Separator();
@@ -242,6 +246,9 @@ DWORD WINAPI HackThread(HMODULE hModule)
         // Hotkey for No Bob
         if (GetAsyncKeyState(VK_NUMPAD6) & 1) bNoBob = !bNoBob;
 
+        // Hotkey for No Sway
+        if (GetAsyncKeyState(VK_NUMPAD7) & 1) bNoSway = !bNoSway;
+
         if (unityPlayerBase)
         {
             // Ammo Memory Logic
@@ -256,7 +263,7 @@ DWORD WINAPI HackThread(HMODULE hModule)
                         originalAmmo = *ammo; 
                         wasAmmoOn = true; 
                     }
-                    *ammo = 999;
+                    *ammo = 9999;
                 }
                 else if (wasAmmoOn) 
                 { 
@@ -281,7 +288,7 @@ DWORD WINAPI HackThread(HMODULE hModule)
                         originalHealth = *health;
                         wasHealthOn = true;
                     }
-                    *health = 999.0f;
+                    *health = 9999.0f;
                 }
                 else if (wasHealthOn)
                 {
@@ -392,6 +399,62 @@ DWORD WINAPI HackThread(HMODULE hModule)
                 wasNoBobOn = false;
             }
 
+            // No Sway Memory Logic (NOP/Patch with runtime byte detection)
+            uintptr_t noSwayAddr = mem::findDMAAddy(
+                unityPlayerBase + 0x01A6D6A0,
+                { 0x128, 0x38, 0x60, 0x110, 0x20, 0x40, 0x48 }
+            );
+
+            if (noSwayAddr)
+            {
+                BYTE b0 = *(BYTE*)(noSwayAddr + 0);
+                BYTE b1 = *(BYTE*)(noSwayAddr + 1);
+                BYTE b2 = *(BYTE*)(noSwayAddr + 2);
+                BYTE b3 = *(BYTE*)(noSwayAddr + 3);
+
+                if (bNoSway)
+                {
+                    if (!wasNoSwayOn)
+                    {
+                        if (b0 == 0xF0 && b1 == 0x7C && b2 == 0x8E)
+                        {
+                            mem::Nop((BYTE*)noSwayAddr, 3);
+                            noSwayVariant = 1;
+                            wasNoSwayOn = true;
+                        }
+                        else if (b0 == 0x80 && b1 == 0x7B && b2 == 0x8E && b3 == 0xE5)
+                        {
+                            mem::Nop((BYTE*)noSwayAddr, 4);
+                            noSwayVariant = 2;
+                            wasNoSwayOn = true;
+                        }
+                    }
+                }
+                else if (wasNoSwayOn)
+                {
+                    if (noSwayVariant == 1)
+                    {
+                        mem::Patch((BYTE*)noSwayAddr, (BYTE*)"\xF0\x7C\x8E", 3);
+                    }
+                    else if (noSwayVariant == 2)
+                    {
+                        mem::Patch((BYTE*)noSwayAddr, (BYTE*)"\x80\x7B\x8E\xE5", 4);
+                    }
+
+                    wasNoSwayOn = false;
+                    noSwayVariant = 0;
+                }
+            }
+            else
+            {
+                // address invalid (menu/loading/etc.)
+                if (!bNoSway)
+                {
+                    wasNoSwayOn = false;
+                    noSwayVariant = 0;
+                }
+            }
+
             // Speed Multiplier Memory Logic
             uintptr_t speedAddr = mem::findDMAAddy(unityPlayerBase + 0x01A6D6A0, { 0x128, 0x38, 0x60, 0x110, 0x360 });
             if (speedAddr)
@@ -423,7 +486,6 @@ DWORD WINAPI HackThread(HMODULE hModule)
     }
 
     FreeLibraryAndExitThread(hModule, 0);
-    return 0;
 }
 
 BOOL APIENTRY DllMain(HMODULE hModule, DWORD ul_reason_for_call, LPVOID lpReserved)
