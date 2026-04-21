@@ -147,6 +147,9 @@
   <ItemGroup>
     <ClInclude Include="..\..\libraries\include\MinHook.h" />
     <ClInclude Include="framework.h" />
+    <ClInclude Include="gamestate.h" />
+    <ClInclude Include="gui.h" />
+    <ClInclude Include="hacks.h" />
     <ClInclude Include="Lib\ImGui\imconfig.h" />
     <ClInclude Include="Lib\ImGui\imgui.h" />
     <ClInclude Include="Lib\ImGui\imgui_impl_dx11.h" />
@@ -156,11 +159,14 @@
     <ClInclude Include="Lib\ImGui\imstb_textedit.h" />
     <ClInclude Include="Lib\ImGui\imstb_truetype.h" />
     <ClInclude Include="mem.h" />
+    <ClInclude Include="offsets.h" />
     <ClInclude Include="pch.h" />
     <ClInclude Include="process.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="dllmain.cpp" />
+    <ClCompile Include="gui.cpp" />
+    <ClCompile Include="hacks.cpp" />
     <ClCompile Include="Lib\ImGui\imgui.cpp">
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">NotUsing</PrecompiledHeader>
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">NotUsing</PrecompiledHeader>

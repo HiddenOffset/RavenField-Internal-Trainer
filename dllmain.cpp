@@ -7,11 +7,14 @@
 #include "imgui_impl_win32.h"
 #include "imgui_impl_dx11.h"
 #include "mem.h"
+#include "offsets.h"
+#include "gamestate.h"
+#include "gui.h"
+#include "hacks.h"
 
 // For linking
 #pragma comment(lib, "d3d11.lib")
 
-// Important: Link your MinHook library (Update "libMinHook.x64.lib" path if not in the same dir)
 #ifdef _WIN64
 #pragma comment(lib, "libMinHook.x64.lib")
 #else
@@ -22,33 +25,15 @@
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
 WNDPROC OriginalWndProc;
 
-// Globals
+// Global game state
+GameState gameState;
+
+// DirectX globals
 HWND window = NULL;
 ID3D11Device* pDevice = NULL;
 ID3D11DeviceContext* pContext = NULL;
 ID3D11RenderTargetView* mainRenderTargetView = NULL;
 bool init = false;
-
-// Cheat Status
-bool bAmmo = false;
-bool wasAmmoOn = false;
-int originalAmmo = -1;
-
-bool bHealth = false;
-bool wasHealthOn = false;
-float originalHealth = -1.0f;
-
-bool bSpread = false;
-bool wasSpreadOn = false;
-
-bool bOverheat = false;
-
-bool bNoFall = false;
-bool wasNoFallOn = false;
-
-float speedMulti = 1.0f;
-
-bool bMenuOpen = true; // Toggle the menu itself
 
 // Hook definitions
 typedef HRESULT(__stdcall* Present_t)(IDXGISwapChain* pSwapChain, UINT SyncInterval, UINT Flags);
@@ -57,7 +42,7 @@ Present_t Original_Present;
 // Intercept window messages for ImGui input
 LRESULT __stdcall WndProc(const HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 {
-    if (bMenuOpen && ImGui_ImplWin32_WndProcHandler(hWnd, uMsg, wParam, lParam))
+    if (gameState.menuOpen && ImGui_ImplWin32_WndProcHandler(hWnd, uMsg, wParam, lParam))
         return true;
 
     return CallWindowProc(OriginalWndProc, hWnd, uMsg, wParam, lParam);
@@ -100,38 +85,8 @@ HRESULT __stdcall Hooked_Present(IDXGISwapChain* pSwapChain, UINT SyncInterval, 
     ImGui_ImplWin32_NewFrame();
     ImGui::NewFrame();
 
-    // ====== DRAW YOUR GUI ======
-    if (bMenuOpen)
-    {
-        ImGui::Begin("1.0 by hiddenOffset", &bMenuOpen, ImGuiWindowFlags_AlwaysAutoResize);
-        
-        ImGui::Text("Press INSERT to toggle menu");
-        ImGui::Separator();
-
-        // Checkbox for Health hack
-        ImGui::Checkbox("Infinite Health [numpad 1]", &bHealth);
-
-        // Checkbox for Ammo hack
-        ImGui::Checkbox("Infinite Ammo [numpad 2]", &bAmmo);
-
-        // Checkbox for Spread hack
-        ImGui::Checkbox("Spread [numpad 3]", &bSpread);
-
-        // Checkbox for No Overheat hack
-        ImGui::Checkbox("No Overheat [numpad 4]", &bOverheat);
-
-        // Checkbox for No Fall hack
-        ImGui::Checkbox("No Fall [numpad 5]", &bNoFall);
-
-        ImGui::Text("Player Speed Multiplier");
-        ImGui::SliderFloat("##speedslider", &speedMulti, 1.0f, 10.0f);
-
-        ImGui::Separator();
-        ImGui::TextColored(ImVec4(1, 0, 0, 1), "Press END to Eject");
-
-        ImGui::End();
-    }
-    // ============================
+    // Render GUI
+    RenderGui(gameState);
 
     ImGui::Render();
     pContext->OMSetRenderTargets(1, &mainRenderTargetView, NULL);
@@ -146,14 +101,13 @@ BOOL CALLBACK EnumWindowsCallback(HWND handle, LPARAM lParam)
     DWORD wndProcId;
     GetWindowThreadProcessId(handle, &wndProcId);
 
-    // Filter to ensure we capture the main visible window of our current target process
     if (GetCurrentProcessId() == wndProcId && GetWindow(handle, GW_OWNER) == 0 && IsWindowVisible(handle))
     {
         HWND* pWindow = (HWND*)lParam;
         *pWindow = handle;
-        return FALSE; // Return FALSE to stop enumerating once found
+        return FALSE;
     }
-    return TRUE; // Continue enumerating
+    return TRUE;
 }
 
 // Hack Thread where memory writing happens
@@ -207,6 +161,7 @@ DWORD WINAPI HackThread(HMODULE hModule)
 
     // 3. Main Logic Loop
     uintptr_t unityPlayerBase = (uintptr_t)GetModuleHandle(L"UnityPlayer.dll");
+    CachedAddresses cachedAddrs;
 
     while (true)
     {
@@ -214,148 +169,29 @@ DWORD WINAPI HackThread(HMODULE hModule)
         if (GetAsyncKeyState(VK_END) & 1) break;
 
         // Hotkey to toggle menu visibility
-        if (GetAsyncKeyState(VK_INSERT) & 1) bMenuOpen = !bMenuOpen;
+        if (GetAsyncKeyState(VK_INSERT) & 1) gameState.menuOpen = !gameState.menuOpen;
 
         // Hotkey for Health
-        if (GetAsyncKeyState(VK_NUMPAD1) & 1) bHealth = !bHealth;
+        if (GetAsyncKeyState(VK_NUMPAD1) & 1) gameState.health.enabled = !gameState.health.enabled;
 
         // Hotkey for Ammo
-        if (GetAsyncKeyState(VK_NUMPAD2) & 1) bAmmo = !bAmmo;
+        if (GetAsyncKeyState(VK_NUMPAD2) & 1) gameState.ammo.enabled = !gameState.ammo.enabled;
 
         // Hotkey for Spread
-        if (GetAsyncKeyState(VK_NUMPAD3) & 1) bSpread = !bSpread;
+        if (GetAsyncKeyState(VK_NUMPAD3) & 1) gameState.spread.enabled = !gameState.spread.enabled;
 
         // Hotkey for No Overheat
-        if (GetAsyncKeyState(VK_NUMPAD4) & 1) bOverheat = !bOverheat;
+        if (GetAsyncKeyState(VK_NUMPAD4) & 1) gameState.overheat.enabled = !gameState.overheat.enabled;
 
         // Hotkey for No Fall
-        if (GetAsyncKeyState(VK_NUMPAD5) & 1) bNoFall = !bNoFall;
-
+        if (GetAsyncKeyState(VK_NUMPAD5) & 1) gameState.noFall.enabled = !gameState.noFall.enabled;
 
         if (unityPlayerBase)
         {
-            // Ammo Memory Logic
-            uintptr_t ammoAddr = mem::findDMAAddy(unityPlayerBase + 0x01A6D6A0, { 0x128, 0x38, 0x60, 0x110, 0xA0, 0x14C });
-            if (ammoAddr)
-            {
-                int* ammo = (int*)ammoAddr;
-                if (bAmmo)
-                {
-                    if (!wasAmmoOn) 
-                    { 
-                        originalAmmo = *ammo; 
-                        wasAmmoOn = true; 
-                    }
-                    *ammo = 9999;
-                }
-                else if (wasAmmoOn) 
-                { 
-                    if (originalAmmo != -1) *ammo = originalAmmo; 
-                    wasAmmoOn = false; 
-                }
-            }
-            else
-            {
-                wasAmmoOn = false;
-            }
-
-            // Health Memory Logic
-            uintptr_t healthAddr = mem::findDMAAddy(unityPlayerBase + 0x01A6D6A0, { 0x128, 0x38, 0x60, 0x110, 0x128 });
-            if (healthAddr)
-            {
-                float* health = (float*)healthAddr;
-                if (bHealth)
-                {
-                    if (!wasHealthOn)
-                    {
-                        originalHealth = *health;
-                        wasHealthOn = true;
-                    }
-                    *health = 9999.0f;
-                }
-                else if (wasHealthOn)
-                {
-                    if (originalHealth != -1.0f) *health = originalHealth;
-                    wasHealthOn = false;
-                }
-            }
-            else
-            {
-                wasHealthOn = false;
-            }
-
-            // Spread Memory Logic
-            uintptr_t spreadAddr = mem::findDMAAddy(unityPlayerBase + 0x01A6D6A0, { 0x128, 0x38, 0x60, 0x110, 0xA0, 0x1A0 });
-            if (spreadAddr)
-            {
-                float* spread = (float*)spreadAddr;
-                if (bSpread)
-                {
-                    if (!wasSpreadOn)
-                    {
-                        wasSpreadOn = true;
-                    }
-                    *spread = -10.0f;
-                }
-                else if (wasSpreadOn)
-                {
-                    *spread = 0.0f;
-                    wasSpreadOn = false;
-                }
-            }
-            else
-            {
-                wasSpreadOn = false;
-            }
-
-            // No Overheat Memory Logic
-            uintptr_t overheatAddr = mem::findDMAAddy(unityPlayerBase + 0x01A6D6A0, { 0x128, 0x38, 0x60, 0x110, 0xA0, 0x1B4 });
-            if (overheatAddr)
-            {
-                float* overheat = (float*)overheatAddr;
-                if (bOverheat)
-                {
-                    *overheat = 0.0f;
-                }
-            }
-
-            // No Fall Memory Logic
-            uintptr_t maxBalanceAddr = mem::findDMAAddy(unityPlayerBase + 0x01A6D6A0, { 0x128, 0x38, 0x60, 0x110, 0x134 });
-            uintptr_t balanceAddr = mem::findDMAAddy(unityPlayerBase + 0x01A6D6A0, { 0x128, 0x38, 0x60, 0x110, 0x130 });
-            if (maxBalanceAddr && balanceAddr)
-            {
-                float* maxBalance = (float*)maxBalanceAddr;
-                float* balance = (float*)balanceAddr;
-                
-                if (bNoFall)
-                {
-                    if (!wasNoFallOn)
-                    {
-                        wasNoFallOn = true;
-                    }
-                    *maxBalance = 9999.0f;
-                    *balance = 9999.0f;
-                }
-                else if (wasNoFallOn)
-                {
-                    *maxBalance = 100.0f;
-                    *balance = 100.0f;
-                    wasNoFallOn = false;
-                }
-            }
-            else
-            {
-                wasNoFallOn = false;
-            }
-
-            // Speed Multiplier Memory Logic
-            uintptr_t speedAddr = mem::findDMAAddy(unityPlayerBase + 0x01A6D6A0, { 0x128, 0x38, 0x60, 0x110, 0x360 });
-            if (speedAddr)
-            {
-                float* speed = (float*)speedAddr;
-                *speed = speedMulti;
-            }
+            RefreshAddresses(unityPlayerBase, cachedAddrs);
+            ApplyHacks(unityPlayerBase, gameState, cachedAddrs);
         }
+
         Sleep(10);
     }
 
