@@ -186,6 +186,9 @@ DWORD WINAPI HackThread(HMODULE hModule)
         // Hotkey for No Fall
         if (GetAsyncKeyState(VK_NUMPAD5) & 1) gameState.noFall.enabled = !gameState.noFall.enabled;
 
+		// Hotkey for Ignore Player
+		if (GetAsyncKeyState(VK_NUMPAD6) & 1) gameState.ignorePlayer.enabled = !gameState.ignorePlayer.enabled;
+
         if (unityPlayerBase)
         {
             RefreshAddresses(unityPlayerBase, cachedAddrs);
