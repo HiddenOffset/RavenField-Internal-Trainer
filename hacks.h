@@ -11,6 +11,7 @@ struct CachedAddresses {
     uintptr_t maxBalance = 0;
     uintptr_t balance = 0;
     uintptr_t speed = 0;
+	uintptr_t ignorePlayer = 0;
     unsigned long lastRefreshTime = 0;
 };
 
