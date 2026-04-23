@@ -12,6 +12,7 @@ struct GameState {
     HackState spread;
     HackState overheat;
     HackState noFall;
+	HackState ignorePlayer;
 
     float speedMulti = 1.0f;
     bool menuOpen = true;
