@@ -14,6 +14,7 @@ void RefreshAddresses(uintptr_t unityPlayerBase, CachedAddresses& cached)
     cached.maxBalance = mem::findDMAAddy(unityPlayerBase + Offsets::BASE, Offsets::MAX_BALANCE);
     cached.balance = mem::findDMAAddy(unityPlayerBase + Offsets::BASE, Offsets::BALANCE);
     cached.speed = mem::findDMAAddy(unityPlayerBase + Offsets::BASE, Offsets::SPEED);
+	cached.ignorePlayer = mem::findDMAAddy(unityPlayerBase + Offsets::BASE, Offsets::IGNORE_PLAYER);
 
     cached.lastRefreshTime = now;
 }
@@ -114,4 +115,23 @@ void ApplyHacks(uintptr_t unityPlayerBase, GameState& state, CachedAddresses& ca
         float* speed = (float*)cached.speed;
         *speed = state.speedMulti;
     }
+
+	// Ignore Player
+    if (cached.ignorePlayer)
+    {
+        int* ignorePlayer = (int*)cached.ignorePlayer;
+        if (state.ignorePlayer.enabled)
+        {
+            if (!state.ignorePlayer.wasEnabled)
+            {
+                state.ignorePlayer.wasEnabled = true;
+            }
+            *ignorePlayer = 1;
+        }
+        else if (state.ignorePlayer.wasEnabled)
+        {
+            *ignorePlayer = 0;
+            state.ignorePlayer.wasEnabled = false;
+        }
+	}
 }
