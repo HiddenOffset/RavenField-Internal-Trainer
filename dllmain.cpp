@@ -11,6 +11,7 @@
 #include "gamestate.h"
 #include "gui.h"
 #include "hacks.h"
+#include <mutex>
 
 // For linking
 #pragma comment(lib, "d3d11.lib")
@@ -25,7 +26,8 @@
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
 WNDPROC OriginalWndProc;
 
-// Global game state
+// Globals
+std::mutex imgui_mutex; // <-- Add this thread lock
 GameState gameState;
 
 // DirectX globals
@@ -42,8 +44,18 @@ Present_t Original_Present;
 // Intercept window messages for ImGui input
 LRESULT __stdcall WndProc(const HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 {
-    if (gameState.menuOpen && ImGui_ImplWin32_WndProcHandler(hWnd, uMsg, wParam, lParam))
-        return true;
+    {
+        // 1. Safely lock ImGui before sending inputs
+        std::lock_guard<std::mutex> lock(imgui_mutex);
+        
+        if (init && ImGui::GetCurrentContext())
+        {
+            ImGui_ImplWin32_WndProcHandler(hWnd, uMsg, wParam, lParam);
+        }
+    }
+
+    // 2. Block game from using mouse/keys if menu is open
+    if (gameState.menuOpen) return true; // <-- Updated to use gameState
 
     return CallWindowProc(OriginalWndProc, hWnd, uMsg, wParam, lParam);
 }
@@ -51,46 +63,51 @@ LRESULT __stdcall WndProc(const HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lPar
 // Intercept DirectX 11 Present
 HRESULT __stdcall Hooked_Present(IDXGISwapChain* pSwapChain, UINT SyncInterval, UINT Flags)
 {
-    if (!init)
     {
-        if (SUCCEEDED(pSwapChain->GetDevice(__uuidof(ID3D11Device), (void**)&pDevice)))
+        // Safely lock ImGui before rendering the frame
+        std::lock_guard<std::mutex> lock(imgui_mutex);
+
+        if (!init)
         {
-            pDevice->GetImmediateContext(&pContext);
-            DXGI_SWAP_CHAIN_DESC sd;
-            pSwapChain->GetDesc(&sd);
-            window = sd.OutputWindow;
-            
-            ID3D11Texture2D* pBackBuffer;
-            pSwapChain->GetBuffer(0, __uuidof(ID3D11Texture2D), (LPVOID*)&pBackBuffer);
-            pDevice->CreateRenderTargetView(pBackBuffer, NULL, &mainRenderTargetView);
-            pBackBuffer->Release();
+            if (SUCCEEDED(pSwapChain->GetDevice(__uuidof(ID3D11Device), (void**)&pDevice)))
+            {
+                pDevice->GetImmediateContext(&pContext);
+                DXGI_SWAP_CHAIN_DESC sd;
+                pSwapChain->GetDesc(&sd);
+                window = sd.OutputWindow;
+                
+                ID3D11Texture2D* pBackBuffer;
+                pSwapChain->GetBuffer(0, __uuidof(ID3D11Texture2D), (LPVOID*)&pBackBuffer);
+                pDevice->CreateRenderTargetView(pBackBuffer, NULL, &mainRenderTargetView);
+                pBackBuffer->Release();
 
-            OriginalWndProc = (WNDPROC)SetWindowLongPtr(window, GWLP_WNDPROC, (LONG_PTR)WndProc);
+                OriginalWndProc = (WNDPROC)SetWindowLongPtr(window, GWLP_WNDPROC, (LONG_PTR)WndProc);
 
-            ImGui::CreateContext();
-            ImGuiIO& io = ImGui::GetIO();
-            io.ConfigFlags = ImGuiConfigFlags_NoMouseCursorChange;
-            
-            ImGui_ImplWin32_Init(window);
-            ImGui_ImplDX11_Init(pDevice, pContext);
-            
-            init = true;
+                ImGui::CreateContext();
+                ImGuiIO& io = ImGui::GetIO();
+                io.ConfigFlags = ImGuiConfigFlags_NoMouseCursorChange;
+                
+                ImGui_ImplWin32_Init(window);
+                ImGui_ImplDX11_Init(pDevice, pContext);
+                
+                init = true;
+            }
         }
-        else
-            return Original_Present(pSwapChain, SyncInterval, Flags);
-    }
 
-    // Start ImGui frame
-    ImGui_ImplDX11_NewFrame();
-    ImGui_ImplWin32_NewFrame();
-    ImGui::NewFrame();
+        if (init && ImGui::GetCurrentContext())
+        {
+            ImGui_ImplDX11_NewFrame();
+            ImGui_ImplWin32_NewFrame();
+            ImGui::NewFrame();
 
-    // Render GUI
-    RenderGui(gameState);
+            // <-- Replaced the old hardcoded ImGui with your external GUI function
+            RenderGui(gameState); 
 
-    ImGui::Render();
-    pContext->OMSetRenderTargets(1, &mainRenderTargetView, NULL);
-    ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
+            ImGui::Render();
+            pContext->OMSetRenderTargets(1, &mainRenderTargetView, NULL);
+            ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
+        }
+    } // <--- Lock automatically releases here, safely isolating Original_Present
 
     return Original_Present(pSwapChain, SyncInterval, Flags);
 }
@@ -202,13 +219,16 @@ DWORD WINAPI HackThread(HMODULE hModule)
     MH_DisableHook(MH_ALL_HOOKS);
     MH_Uninitialize();
     
+    // CRITICAL: Give the render thread time to finish the last Hooked_Present call!
+    Sleep(150); 
+    
     // Restore window procedure
     if (OriginalWndProc)
         SetWindowLongPtr(window, GWLP_WNDPROC, (LONG_PTR)OriginalWndProc);
 
-    // Clean ImGui
     if (init)
     {
+        std::lock_guard<std::mutex> lock(imgui_mutex); // Lock context before destroying
         ImGui_ImplDX11_Shutdown();
         ImGui_ImplWin32_Shutdown();
         ImGui::DestroyContext();
@@ -218,6 +238,7 @@ DWORD WINAPI HackThread(HMODULE hModule)
     }
 
     FreeLibraryAndExitThread(hModule, 0);
+    return 0;
 }
 
 BOOL APIENTRY DllMain(HMODULE hModule, DWORD ul_reason_for_call, LPVOID lpReserved)
