@@ -28,6 +28,8 @@ namespace
     using free_t                   = void   (*)(void* ptr);
     using class_get_method_from_name_t = void* (*)(void* klass, const char* name, int paramCount);
     using compile_method_t         = void*  (*)(void* method);
+    using runtime_invoke_t         = void*  (*)(void* method, void* obj, void** params, void** exc);
+    using object_unbox_t           = void*  (*)(void* obj);
 
     struct Api
     {
@@ -51,6 +53,8 @@ namespace
         free_t                   free = nullptr;
         class_get_method_from_name_t class_get_method_from_name = nullptr;
         compile_method_t         compile_method = nullptr;
+        runtime_invoke_t         runtime_invoke = nullptr;
+        object_unbox_t           object_unbox = nullptr;
     };
 
     Api g_api;
@@ -111,6 +115,8 @@ namespace mono
         ok &= Resolve(module, "mono_free", g_api.free);
         ok &= Resolve(module, "mono_class_get_method_from_name", g_api.class_get_method_from_name);
         ok &= Resolve(module, "mono_compile_method", g_api.compile_method);
+        ok &= Resolve(module, "mono_runtime_invoke", g_api.runtime_invoke);
+        ok &= Resolve(module, "mono_object_unbox", g_api.object_unbox);
 
         g_ready = ok;
         if (ok)
@@ -216,6 +222,21 @@ namespace mono
     void* CompileMethod(Method* method)
     {
         return (g_ready && method) ? g_api.compile_method(method) : nullptr;
+    }
+
+    bool Invoke(Method* method, void* object, void** params, void** result)
+    {
+        if (!g_ready || !method) return false;
+        void* exception = nullptr;
+        void* returned = g_api.runtime_invoke(method, object, params, &exception);
+        if (result)
+            *result = exception ? nullptr : returned;
+        return exception == nullptr;
+    }
+
+    void* Unbox(void* boxed)
+    {
+        return (g_ready && boxed) ? g_api.object_unbox(boxed) : nullptr;
     }
 
     void DumpClass(Class* klass, FILE* out)

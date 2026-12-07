@@ -23,4 +23,10 @@ namespace mem
 	{
 		return address != 0 && SafeCopy(&out, reinterpret_cast<const void*>(address), sizeof(T));
 	}
+
+	template <typename T>
+	bool SafeWrite(uintptr_t address, const T& value)
+	{
+		return address != 0 && SafeCopy(reinterpret_cast<void*>(address), &value, sizeof(T));
+	}
 }

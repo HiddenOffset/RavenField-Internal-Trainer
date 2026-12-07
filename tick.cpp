@@ -2,6 +2,8 @@
 #include "tick.h"
 #include "hooks.h"
 #include "game.h"
+#include "features.h"
+#include "esp.h"
 #include "mem.h"
 #include "log.h"
 #include <atomic>
@@ -58,7 +60,7 @@ namespace
         }
     }
 
-    // Reads what the menu shows. Phase 4 features will run from here too.
+    // Reads what the menu's status section shows.
     void ReadPlayer(void* self, tick::Snapshot& snap)
     {
         const game::Offsets& f = game::Fields();
@@ -84,6 +86,8 @@ namespace
         snap.frame = g_frame;
         snap.mainThreadId = GetCurrentThreadId();
         snap.tickTimeMs = GetTickCount64();
+        features::Tick(self);
+        esp::Collect(game::PlayerActor());
         ReadPlayer(self, snap);
 
         std::lock_guard<std::mutex> lock(g_snapshotMutex);

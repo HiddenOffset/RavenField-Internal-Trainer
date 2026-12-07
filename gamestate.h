@@ -1,21 +1,35 @@
 #pragma once
+#include <atomic>
 
-struct HackState {
-    bool enabled = false;
-    bool wasEnabled = false;
-    float originalValue = 0.0f;
-};
+// User settings. The menu writes them on the render thread and the tick reads them on the main
+// thread, so every field is atomic. Saved to trainer.ini next to the DLL on every change.
+struct GameState
+{
+    std::atomic<bool> menuOpen{ true };
 
-struct GameState {
-    HackState health;
-    HackState ammo;
-    HackState spread;
-    HackState overheat;
-    HackState noFall;
-	HackState ignorePlayer;
+    // Player
+    std::atomic<bool>  godMode{ false };        // Actor.isInvulnerable
+    std::atomic<bool>  noFall{ false };         // Actor.balance / maxBalance
+    std::atomic<bool>  ignorePlayer{ false };   // Actor.isIgnored
+    std::atomic<float> speed{ 1.0f };           // Actor.speedMultiplier (1 = off)
 
-    float speedMulti = 1.0f;
-    bool menuOpen = true;
+    // Weapon
+    std::atomic<bool> infiniteAmmo{ false };    // Weapon.ammo
+    std::atomic<bool> infiniteReserve{ false }; // Weapon.spareAmmo
+    std::atomic<bool> noSpread{ false };        // Weapon.followupSpreadMagnitude
+    std::atomic<bool> noOverheat{ false };      // Weapon.heat
+    std::atomic<bool> noRecoil{ false };        // Weapon.Configuration kick values
+    std::atomic<bool> noBob{ false };           // Weapon walk/sprint/prone bob multipliers
+
+    // Visual
+    std::atomic<bool> esp{ false };             // dot on enemy heads
 };
 
 extern GameState gameState;
+
+namespace settings
+{
+    // Loads trainer.ini (missing file = defaults) and remembers the path for Save.
+    void Load(const wchar_t* iniPath);
+    void Save();
+}

@@ -4,6 +4,7 @@
 #include "log.h"
 #include "gui.h"
 #include "gamestate.h"
+#include "esp.h"
 #include <d3d11.h>
 #include <atomic>
 #include "imgui.h"
@@ -107,6 +108,7 @@ namespace
                 ImGui_ImplWin32_NewFrame();
                 ImGui::NewFrame();
 
+                esp::Draw();          // always, menu open or not
                 RenderGui(gameState);
 
                 ImGui::Render();

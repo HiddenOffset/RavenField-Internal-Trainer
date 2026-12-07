@@ -111,10 +111,45 @@ namespace
     {
         game::Offsets o;
         bool ok = true;
+        ok &= ResolveOffset(kActorManager, "player", o.actorManagerPlayer);
+        ok &= ResolveOffset(kActorManager, "actors", o.actorManagerActors);
         ok &= ResolveOffset(kPlayerFpParent, "actor", o.fpParentActor);
+
         ok &= ResolveOffset(kActor, "health", o.actorHealth);
         ok &= ResolveOffset(kActor, "maxHealth", o.actorMaxHealth);
         ok &= ResolveOffset(kActor, "dead", o.actorDead);
+        ok &= ResolveOffset(kActor, "balance", o.actorBalance);
+        ok &= ResolveOffset(kActor, "maxBalance", o.actorMaxBalance);
+        ok &= ResolveOffset(kActor, "speedMultiplier", o.actorSpeedMultiplier);
+        ok &= ResolveOffset(kActor, "isIgnored", o.actorIsIgnored);
+        ok &= ResolveOffset(kActor, "isInvulnerable", o.actorIsInvulnerable);
+        ok &= ResolveOffset(kActor, "activeWeapon", o.actorActiveWeapon);
+        ok &= ResolveOffset(kActor, "controller", o.actorController);
+        ok &= ResolveOffset(kActor, "weapons", o.actorWeapons);
+        ok &= ResolveOffset(kActor, "team", o.actorTeam);
+        ok &= ResolveOffset(kActor, "animatedBones", o.actorAnimatedBones);
+        ok &= ResolveOffset(kActor, "ragdollBones", o.actorRagdollBones);
+        ok &= ResolveOffset(kActor, "ragdoll", o.actorRagdoll);
+        ok &= ResolveOffset(kActiveRaggy, "state", o.raggyState);
+
+        ok &= ResolveOffset(kWeapon, "ammo", o.weaponAmmo);
+        ok &= ResolveOffset(kWeapon, "spareAmmo", o.weaponSpareAmmo);
+        ok &= ResolveOffset(kWeapon, "followupSpreadMagnitude", o.weaponFollowupSpread);
+        ok &= ResolveOffset(kWeapon, "heat", o.weaponHeat);
+        ok &= ResolveOffset(kWeapon, "configuration", o.weaponConfiguration);
+        ok &= ResolveOffset(kWeapon, "walkBobMultiplier", o.weaponWalkBob);
+        ok &= ResolveOffset(kWeapon, "sprintBobMultiplier", o.weaponSprintBob);
+        ok &= ResolveOffset(kWeapon, "proneBobMultiplier", o.weaponProneBob);
+
+        ok &= ResolveOffset(kWeaponConfiguration, "ammo", o.configAmmo);
+        ok &= ResolveOffset(kWeaponConfiguration, "spareAmmo", o.configSpareAmmo);
+        ok &= ResolveOffset(kWeaponConfiguration, "kickback", o.configKickback);
+        ok &= ResolveOffset(kWeaponConfiguration, "randomKick", o.configRandomKick);
+        ok &= ResolveOffset(kWeaponConfiguration, "snapMagnitude", o.configSnapMagnitude);
+        ok &= ResolveOffset(kWeaponConfiguration, "rattleMagnitude", o.configRattleMagnitude);
+
+        ok &= ResolveOffset(kFpsActorController, "unlockCursorRavenscriptOverride", o.fpsUnlockCursor);
+        ok &= ResolveOffset(kFpsActorController, "allowMouseLookRavenscriptOverride", o.fpsAllowMouseLook);
         o.ok = ok;
         g_offsets = o;
         logger::Info("field offsets by name: %s", ok ? "all resolved" : "MISSING (see above)");
@@ -133,6 +168,26 @@ namespace
             logger::Info("PlayerFpParent.LateUpdate code at %p", g_lateUpdate);
         else
             logger::Error("PlayerFpParent.LateUpdate failed to compile");
+    }
+
+    game::UnityMethods g_unity;
+
+    void ResolveUnityMethods()
+    {
+        mono::Image* core = mono::LoadedImage("UnityEngine.CoreModule");
+        mono::Class* transform = mono::FindClass(core, "UnityEngine", "Transform");
+        mono::Class* camera = mono::FindClass(core, "UnityEngine", "Camera");
+
+        g_unity.transformGetPosition = mono::FindMethod(transform, "get_position", 0);
+        g_unity.cameraGetMain = mono::FindMethod(camera, "get_main", 0);
+        g_unity.cameraWorldToScreen = mono::FindMethod(camera, "WorldToScreenPoint", 1);
+
+        const bool ok = g_unity.transformGetPosition && g_unity.cameraGetMain && g_unity.cameraWorldToScreen;
+        if (ok)
+            logger::Info("Unity methods resolved (Transform.position, Camera.main, WorldToScreenPoint)");
+        else
+            logger::Error("Unity methods missing: position %p, main %p, w2s %p; ESP unavailable",
+                          g_unity.transformGetPosition, g_unity.cameraGetMain, g_unity.cameraWorldToScreen);
     }
 
     // ActorManager.instance lives at staticData + instanceOffset.
@@ -226,16 +281,27 @@ namespace game
         if (g_classes[kActorManager])
             ResolveActorManagerInstance();
 
-        if (g_classes[kPlayerFpParent] && g_classes[kActor])
+        if (g_status.classesFound == kClassCount)
         {
             ResolveOffsets();
             ResolveLateUpdate();
+            ResolveUnityMethods();
         }
     }
 
     const SchemaStatus& Status() { return g_status; }
     const Offsets& Fields() { return g_offsets; }
     void* PlayerFpParentLateUpdate() { return g_lateUpdate; }
+    const UnityMethods& Unity() { return g_unity; }
+
+    uintptr_t PlayerActor()
+    {
+        const uintptr_t manager = ActorManagerInstance();
+        uintptr_t player = 0;
+        if (!manager || !g_offsets.ok || !mem::SafeRead(manager + g_offsets.actorManagerPlayer, player))
+            return 0;
+        return player;
+    }
 
     uintptr_t ActorManagerInstance()
     {

@@ -4,7 +4,7 @@
 // Build-wide settings for the internal trainer.
 namespace config
 {
-    // Hotkeys (D9: keep the old INSERT / END layout; feature numpad keys arrive in Phase 4).
+    // Hotkeys. Features themselves are menu checkboxes only, no feature keys.
     constexpr int kMenuKey   = VK_INSERT;
     constexpr int kUnloadKey = VK_END;
 

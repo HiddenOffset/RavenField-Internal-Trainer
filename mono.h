@@ -61,6 +61,27 @@ namespace mono
     // Needs an attached thread.
     void* CompileMethod(Method* method);
 
+    // Calls a managed method (main thread only). `object` is null for static methods. `params` holds
+    // pointers to each argument (for value types like Vector3, a pointer to the struct).
+    // Returns false if it threw. `result` (optional) receives the returned object; value types
+    // come back boxed, so use ReadResult.
+    bool Invoke(Method* method, void* object, void** params, void** result = nullptr);
+
+    // Copies a boxed value-type result (e.g. a Vector3) out of an Invoke result.
+    template <typename T>
+    bool ReadResult(void* boxed, T& out);
+
+    void* Unbox(void* boxed);
+
     // Writes every field of the class and its parents (name, offset, type, static).
     void DumpClass(Class* klass, FILE* out);
+
+    template <typename T>
+    bool ReadResult(void* boxed, T& out)
+    {
+        void* data = boxed ? Unbox(boxed) : nullptr;
+        if (!data) return false;
+        out = *static_cast<const T*>(data);
+        return true;
+    }
 }

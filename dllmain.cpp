@@ -9,9 +9,8 @@
 #include "mono.h"
 #include "game.h"
 #include "tick.h"
+#include "features.h"
 #include <string>
-
-GameState gameState;
 
 namespace
 {
@@ -126,6 +125,9 @@ namespace
 
         bool safeToFree = true;
 
+        settings::Load(ModuleDirFile(L"trainer.ini").c_str());
+        restore::Register("features", [] { features::RestoreAll(); });
+
         const bool windowFound = WaitForGameWindow() != nullptr;
         if (windowFound)
             ResolveGameSchema();   // before hooks: the menu only ever reads the finished status
@@ -162,6 +164,8 @@ namespace
 
             safeToFree = Unload();
         }
+
+        settings::Save();
 
         if (!safeToFree)
         {

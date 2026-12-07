@@ -6,6 +6,43 @@
 #include "imgui.h"
 #include <cstdio>
 
+namespace
+{
+    // Checkbox bound to an atomic setting; saves trainer.ini when clicked.
+    void Toggle(const char* label, std::atomic<bool>& setting)
+    {
+        bool value = setting;
+        if (ImGui::Checkbox(label, &value))
+        {
+            setting = value;
+            settings::Save();
+        }
+    }
+
+    void StatusSection()
+    {
+        const game::SchemaStatus& s = game::Status();
+        if (!s.monoReady)
+            ImGui::TextColored(ImVec4(1.0f, 0.35f, 0.35f, 1.0f), "Mono: not ready (see log)");
+        else
+            ImGui::Text("Classes %d/%d, EA40 offsets %d/%d, fields by name: %s",
+                        s.classesFound, s.classesExpected, s.offsetsMatched, s.offsetsExpected,
+                        game::Fields().ok ? "ok" : "MISSING");
+
+        const tick::Snapshot t = tick::GetSnapshot();
+        const bool stale = GetTickCount64() - t.tickTimeMs > 500;
+        if (t.faulted)
+            ImGui::TextColored(ImVec4(1.0f, 0.35f, 0.35f, 1.0f), "Tick: FAULTED (features off until re-inject)");
+        else if (t.frame == 0)
+            ImGui::TextDisabled("Tick: waiting (spawn in a match)");
+        else
+            ImGui::Text("Tick: frame %llu%s", static_cast<unsigned long long>(t.frame), stale ? " (paused)" : "");
+
+        if (t.hasPlayer && !stale)
+            ImGui::Text("Health: %.0f / %.0f%s", t.playerHealth, t.playerMaxHealth, t.playerDead ? " (dead)" : "");
+    }
+}
+
 void RenderGui(GameState& state)
 {
     if (!state.menuOpen)
@@ -14,47 +51,38 @@ void RenderGui(GameState& state)
     char title[64];
     snprintf(title, sizeof(title), "RavenField Internal %s by hiddenOffset", config::kVersion);
 
-    ImGui::Begin(title, &state.menuOpen, ImGuiWindowFlags_AlwaysAutoResize);
+    bool open = true;
+    ImGui::Begin(title, &open, ImGuiWindowFlags_AlwaysAutoResize);
+    if (!open)
+        state.menuOpen = false;
 
-    ImGui::TextUnformatted("Injected and hooked (Phase 3: main-thread tick).");
-    ImGui::TextDisabled("No features are active yet. They return in Phase 4.");
+    ImGui::SeparatorText("Player");
+    Toggle("God mode", state.godMode);
+    Toggle("No fall", state.noFall);
+    Toggle("Ignore player (bots ignore you)", state.ignorePlayer);
+
+    float speed = state.speed;
+    if (ImGui::SliderFloat("Speed", &speed, 1.0f, 10.0f, "%.1fx"))
+        state.speed = speed;
+    if (ImGui::IsItemDeactivatedAfterEdit())
+        settings::Save();
+
+    ImGui::SeparatorText("Weapon");
+    Toggle("Infinite ammo", state.infiniteAmmo);
+    Toggle("Infinite reserve", state.infiniteReserve);
+    Toggle("No spread buildup", state.noSpread);
+    Toggle("No overheat", state.noOverheat);
+    Toggle("No recoil", state.noRecoil);
+    Toggle("No weapon bob", state.noBob);
+
+    ImGui::SeparatorText("Visual");
+    Toggle("Bot dot ESP", state.esp);
+
     ImGui::Separator();
+    if (ImGui::CollapsingHeader("Status"))
+        StatusSection();
 
-    const game::SchemaStatus& s = game::Status();
-    if (!s.monoReady)
-    {
-        ImGui::TextColored(ImVec4(1.0f, 0.35f, 0.35f, 1.0f), "Mono: not ready (see log)");
-    }
-    else
-    {
-        ImGui::Text("Classes found:      %d / %d", s.classesFound, s.classesExpected);
-        ImGui::Text("EA40 offsets found: %d / %d", s.offsetsMatched, s.offsetsExpected);
-
-        const uintptr_t instance = game::ActorManagerInstance();
-        if (!s.instanceFieldFound)
-            ImGui::TextColored(ImVec4(1.0f, 0.35f, 0.35f, 1.0f), "ActorManager.instance: not resolved");
-        else if (instance)
-            ImGui::Text("ActorManager.instance: 0x%llX", static_cast<unsigned long long>(instance));
-        else
-            ImGui::TextDisabled("ActorManager.instance: null (not in a match)");
-    }
-    ImGui::Separator();
-
-    const tick::Snapshot t = tick::GetSnapshot();
-    const bool stale = GetTickCount64() - t.tickTimeMs > 500;
-    if (t.faulted)
-        ImGui::TextColored(ImVec4(1.0f, 0.35f, 0.35f, 1.0f), "Main-thread tick: FAULTED (off until re-inject)");
-    else if (t.frame == 0)
-        ImGui::TextDisabled("Main-thread tick: waiting (spawn in a match)");
-    else
-        ImGui::Text("Main-thread tick: frame %llu, thread %lu%s",
-                    static_cast<unsigned long long>(t.frame), t.mainThreadId, stale ? " (paused)" : "");
-
-    if (t.hasPlayer && !stale)
-        ImGui::Text("Player health: %.0f / %.0f%s", t.playerHealth, t.playerMaxHealth, t.playerDead ? " (dead)" : "");
-    ImGui::Separator();
-    ImGui::TextUnformatted("INSERT  toggle this menu");
-    ImGui::TextColored(ImVec4(1.0f, 0.35f, 0.35f, 1.0f), "END     unload (restores everything)");
+    ImGui::TextDisabled("INSERT menu   END unload");
 
     ImGui::End();
 }

@@ -26,15 +26,69 @@ namespace game
     struct Offsets
     {
         bool     ok = false;
-        uint32_t fpParentActor = 0;   // PlayerFpParent.actor
-        uint32_t actorHealth = 0;     // Actor.health
-        uint32_t actorMaxHealth = 0;  // Actor.maxHealth
-        uint32_t actorDead = 0;       // Actor.dead
+
+        uint32_t actorManagerPlayer = 0;     // ActorManager.player
+        uint32_t actorManagerActors = 0;     // ActorManager.actors (List<Actor>)
+        uint32_t fpParentActor = 0;          // PlayerFpParent.actor
+
+        uint32_t actorHealth = 0;            // Actor.health
+        uint32_t actorMaxHealth = 0;         // Actor.maxHealth
+        uint32_t actorDead = 0;              // Actor.dead
+        uint32_t actorBalance = 0;           // Actor.balance
+        uint32_t actorMaxBalance = 0;        // Actor.maxBalance
+        uint32_t actorSpeedMultiplier = 0;   // Actor.speedMultiplier
+        uint32_t actorIsIgnored = 0;         // Actor.isIgnored
+        uint32_t actorIsInvulnerable = 0;    // Actor.isInvulnerable
+        uint32_t actorActiveWeapon = 0;      // Actor.activeWeapon
+        uint32_t actorController = 0;        // Actor.controller
+        uint32_t actorWeapons = 0;           // Actor.weapons (Weapon[])
+        uint32_t actorTeam = 0;              // Actor.team (from Hurtable)
+        uint32_t actorAnimatedBones = 0;     // Actor.animatedBones (Transform[])
+        uint32_t actorRagdollBones = 0;      // Actor.ragdollBones (Transform[])
+        uint32_t actorRagdoll = 0;           // Actor.ragdoll (ActiveRaggy)
+        uint32_t raggyState = 0;             // ActiveRaggy.state (0 = animated)
+
+        uint32_t weaponAmmo = 0;             // Weapon.ammo
+        uint32_t weaponSpareAmmo = 0;        // Weapon.spareAmmo
+        uint32_t weaponFollowupSpread = 0;   // Weapon.followupSpreadMagnitude
+        uint32_t weaponHeat = 0;             // Weapon.heat
+        uint32_t weaponConfiguration = 0;    // Weapon.configuration
+        uint32_t weaponWalkBob = 0;          // Weapon.walkBobMultiplier
+        uint32_t weaponSprintBob = 0;        // Weapon.sprintBobMultiplier
+        uint32_t weaponProneBob = 0;         // Weapon.proneBobMultiplier
+
+        uint32_t configAmmo = 0;             // Weapon.Configuration.ammo (magazine size)
+        uint32_t configSpareAmmo = 0;        // Weapon.Configuration.spareAmmo
+        uint32_t configKickback = 0;         // Weapon.Configuration.kickback
+        uint32_t configRandomKick = 0;       // Weapon.Configuration.randomKick
+        uint32_t configSnapMagnitude = 0;    // Weapon.Configuration.snapMagnitude
+        uint32_t configRattleMagnitude = 0;  // Weapon.Configuration.rattleMagnitude
+
+        uint32_t fpsUnlockCursor = 0;        // FpsActorController.unlockCursorRavenscriptOverride
+        uint32_t fpsAllowMouseLook = 0;      // FpsActorController.allowMouseLookRavenscriptOverride
     };
     const Offsets& Fields();
 
     // Native code of PlayerFpParent.LateUpdate, the main-thread tick hook target (Phase 3).
     void* PlayerFpParentLateUpdate();
+
+    // ActorManager.player, read fresh (0 outside a match).
+    uintptr_t PlayerActor();
+
+    // Unity methods called on the main thread (null if not found).
+    struct UnityMethods
+    {
+        void* transformGetPosition = nullptr;   // Transform.get_position()
+        void* cameraGetMain = nullptr;          // static Camera.get_main()
+        void* cameraWorldToScreen = nullptr;    // Camera.WorldToScreenPoint(Vector3)
+    };
+    const UnityMethods& Unity();
+
+    // Mono runtime layouts (stable for this Mono build).
+    constexpr uint32_t kListItems = 0x10;       // List<T>._items (T[])
+    constexpr uint32_t kListSize = 0x18;        // List<T>._size
+    constexpr uint32_t kArrayLength = 0x18;     // T[] length
+    constexpr uint32_t kArrayData = 0x20;       // T[] first element
 
     // ActorManager.instance, read fresh each call (null on the main menu / between matches).
     // Plain guarded memory read: safe from any thread.

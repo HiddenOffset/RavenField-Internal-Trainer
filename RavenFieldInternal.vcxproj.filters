@@ -31,6 +31,8 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="config.h"><Filter>Core</Filter></ClInclude>
+    <ClInclude Include="esp.h"><Filter>Render</Filter></ClInclude>
+    <ClInclude Include="features.h"><Filter>Game</Filter></ClInclude>
     <ClInclude Include="framework.h"><Filter>Core</Filter></ClInclude>
     <ClInclude Include="game.h"><Filter>Game</Filter></ClInclude>
     <ClInclude Include="mono.h"><Filter>Game</Filter></ClInclude>
@@ -62,6 +64,9 @@
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="dllmain.cpp"><Filter>Core</Filter></ClCompile>
+    <ClCompile Include="esp.cpp"><Filter>Render</Filter></ClCompile>
+    <ClCompile Include="features.cpp"><Filter>Game</Filter></ClCompile>
+    <ClCompile Include="gamestate.cpp"><Filter>Core</Filter></ClCompile>
     <ClCompile Include="game.cpp"><Filter>Game</Filter></ClCompile>
     <ClCompile Include="mono.cpp"><Filter>Game</Filter></ClCompile>
     <ClCompile Include="hooks.cpp"><Filter>Core</Filter></ClCompile>
