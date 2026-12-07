@@ -119,7 +119,6 @@
     <ClInclude Include="config.h" />
     <ClInclude Include="esp.h" />
     <ClInclude Include="features.h" />
-    <ClInclude Include="framework.h" />
     <ClInclude Include="game.h" />
     <ClInclude Include="mono.h" />
     <ClInclude Include="gamestate.h" />
@@ -203,14 +202,6 @@
     <ClCompile Include="Lib\MinHook\src\hde\hde64.c">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
-  </ItemGroup>
-  <ItemGroup>
-    <None Include="legacy\addresses.h" />
-    <None Include="legacy\hacks.cpp" />
-    <None Include="legacy\hacks.h" />
-    <None Include="legacy\offsets.h" />
-    <None Include="legacy\process.cpp" />
-    <None Include="legacy\process.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

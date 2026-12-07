@@ -8,9 +8,24 @@
 
 namespace
 {
-    // Checkbox bound to an atomic setting; saves trainer.ini when clicked.
-    void Toggle(const char* label, std::atomic<bool>& setting)
+    const ImVec4 kRed(1.0f, 0.35f, 0.35f, 1.0f);
+
+    // Checkbox bound to an atomic setting; saves trainer.ini when clicked. If `unavailable` is set
+    // (something it needs didn't load, e.g. after a game update), it's greyed out with the reason.
+    void Toggle(const char* label, std::atomic<bool>& setting, const char* unavailable = nullptr)
     {
+        if (unavailable)
+        {
+            ImGui::BeginDisabled();
+            bool off = false;
+            ImGui::Checkbox(label, &off);
+            ImGui::EndDisabled();
+            ImGui::SameLine();
+            ImGui::TextDisabled("(unavailable)");
+            ImGui::SetItemTooltip("%s", unavailable);
+            return;
+        }
+
         bool value = setting;
         if (ImGui::Checkbox(label, &value))
         {
@@ -19,20 +34,53 @@ namespace
         }
     }
 
+    // Why a group of features can't run, or nullptr if it can.
+    struct Availability
+    {
+        const char* core = nullptr;          // every feature (fields by name + main-thread tick)
+        const char* damageFlinch = nullptr;
+        const char* esp = nullptr;           // ESP, visible targets only, aim assist
+        bool centeredAim = true;             // part of No weapon bob
+
+        Availability()
+        {
+            if (!game::Fields().ok)
+                core = "Some game fields weren't found by name (game update?). See trainer.log.";
+            else if (!tick::Installed())
+                core = "The main-thread hook couldn't be installed. See trainer.log.";
+
+            damageFlinch = core ? core
+                : !game::Patches().flinchFound ? "The damage thresholds weren't found in the game's code. See trainer.log."
+                : nullptr;
+
+            const game::UnityMethods& unity = game::Unity();
+            esp = core ? core
+                : !(unity.transformGetPosition && unity.cameraGetMain && unity.cameraWorldToScreen)
+                    ? "Unity's Transform/Camera methods weren't found. See trainer.log."
+                : nullptr;
+
+            centeredAim = game::Patches().hipPitchFound;
+        }
+    };
+
     void StatusSection()
     {
         const game::SchemaStatus& s = game::Status();
         if (!s.monoReady)
-            ImGui::TextColored(ImVec4(1.0f, 0.35f, 0.35f, 1.0f), "Mono: not ready (see log)");
+            ImGui::TextColored(kRed, "Mono: not ready (see log)");
         else
             ImGui::Text("Classes %d/%d, EA40 offsets %d/%d, fields by name: %s",
                         s.classesFound, s.classesExpected, s.offsetsMatched, s.offsetsExpected,
                         game::Fields().ok ? "ok" : "MISSING");
 
+        const game::CodePatches& p = game::Patches();
+        ImGui::Text("Code patches: damage flinch %s, centered aim %s",
+                    p.flinchFound ? "ok" : "MISSING", p.hipPitchFound ? "ok" : "MISSING");
+
         const tick::Snapshot t = tick::GetSnapshot();
         const bool stale = GetTickCount64() - t.tickTimeMs > 500;
         if (t.faulted)
-            ImGui::TextColored(ImVec4(1.0f, 0.35f, 0.35f, 1.0f), "Tick: FAULTED (features off until re-inject)");
+            ImGui::TextColored(kRed, "Tick: FAULTED (features off until re-inject)");
         else if (t.frame == 0)
             ImGui::TextDisabled("Tick: waiting (spawn in a match)");
         else
@@ -56,30 +104,43 @@ void RenderGui(GameState& state)
     if (!open)
         state.menuOpen = false;
 
-    ImGui::SeparatorText("Player");
-    Toggle("God mode", state.godMode);
-    Toggle("No fall", state.noFall);
-    Toggle("Ignore player (bots ignore you)", state.ignorePlayer);
-    Toggle("No damage flinch", state.noDamageFlinch);
+    const Availability a;
 
+    if (tick::GetSnapshot().faulted)
+        ImGui::TextColored(kRed, "An error stopped the features. Re-inject to get them back.");
+
+    ImGui::SeparatorText("Player");
+    Toggle("God mode", state.godMode, a.core);
+    Toggle("No fall", state.noFall, a.core);
+    Toggle("Ignore player (bots ignore you)", state.ignorePlayer, a.core);
+    Toggle("No damage flinch", state.noDamageFlinch, a.damageFlinch);
+
+    ImGui::BeginDisabled(a.core != nullptr);
     float speed = state.speed;
     if (ImGui::SliderFloat("Speed", &speed, 1.0f, 10.0f, "%.1fx"))
         state.speed = speed;
     if (ImGui::IsItemDeactivatedAfterEdit())
         settings::Save();
+    ImGui::EndDisabled();
 
     ImGui::SeparatorText("Weapon");
-    Toggle("Infinite ammo", state.infiniteAmmo);
-    Toggle("Infinite reserve", state.infiniteReserve);
-    Toggle("No spread buildup", state.noSpread);
-    Toggle("No overheat", state.noOverheat);
-    Toggle("No recoil", state.noRecoil);
-    Toggle("No weapon bob (+ centered aim)", state.noBob);
+    Toggle("Infinite ammo", state.infiniteAmmo, a.core);
+    Toggle("Infinite reserve", state.infiniteReserve, a.core);
+    Toggle("No spread buildup", state.noSpread, a.core);
+    Toggle("No overheat", state.noOverheat, a.core);
+    Toggle("No recoil", state.noRecoil, a.core);
+    Toggle("No weapon bob (+ centered aim)", state.noBob, a.core);
+    if (!a.core && !a.centeredAim)
+    {
+        ImGui::SameLine();
+        ImGui::TextDisabled("(pitch fix unavailable)");
+        ImGui::SetItemTooltip("The hip-fire pitch value wasn't found in the game's code; bob and sway removal still work.");
+    }
 
     ImGui::SeparatorText("Aim / Visual");
-    Toggle("Bot dot ESP", state.esp);
-    Toggle("Visible targets only (green = visible)", state.visibleOnly);
-    Toggle("Aim assist (hold Left Alt)", state.aimAssist);
+    Toggle("Bot dot ESP", state.esp, a.esp);
+    Toggle("Visible targets only (green = visible)", state.visibleOnly, a.esp);
+    Toggle("Aim assist (hold Left Alt)", state.aimAssist, a.esp);
 
     ImGui::Separator();
     if (ImGui::CollapsingHeader("Status"))

@@ -35,6 +35,6 @@ namespace jit
         bool Init(uintptr_t literal, const Bytes4& normalValue, const Bytes4& patchedValue);
 
         bool Apply();    // writes `patched` if the literal still holds `normal`
-        void Revert();   // writes `normal` back if the literal still holds `patched`
+        bool Revert();   // writes `normal` back if the literal still holds `patched`; true if it did
     };
 }

@@ -35,6 +35,18 @@ namespace
     // Set at unload start so Present stops drawing while teardown is in progress.
     std::atomic<bool> g_stopping{ false };
 
+    // Set if our drawing or menu input code ever crashes. The game keeps running; the overlay stops.
+    std::atomic<bool> g_faulted{ false };
+
+    void ReportFault(const char* where)
+    {
+        if (g_faulted.exchange(true))
+            return;
+        // Closing the menu also hands the cursor back to the game (the tick restores it).
+        gameState.menuOpen = false;
+        logger::Error("%s faulted; overlay is off until re-inject (the game is unaffected)", where);
+    }
+
     void CreateRenderTarget(IDXGISwapChain* swapChain)
     {
         ID3D11Texture2D* backBuffer = nullptr;
@@ -54,12 +66,42 @@ namespace
         }
     }
 
+    // SEH-guarded wrappers: no C++ objects in these functions, so __try is allowed. With /EHa,
+    // destructors inside the guarded calls still run when a crash is caught.
+    bool GuardedReleaseRenderTarget()
+    {
+        __try { ReleaseRenderTarget(); return true; }
+        __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    }
+
+    bool GuardedCreateRenderTarget(IDXGISwapChain* swapChain)
+    {
+        __try { CreateRenderTarget(swapChain); return true; }
+        __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    }
+
+    bool GuardedMenuInput(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam, bool& handled)
+    {
+        __try
+        {
+            handled = ImGui_ImplWin32_WndProcHandler(hWnd, msg, wParam, lParam) != 0;
+            return true;
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    }
+
     LRESULT CALLBACK HookedWndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
     {
         hooks::CallGuard guard;
 
-        if (g_imguiReady && gameState.menuOpen && ImGui_ImplWin32_WndProcHandler(hWnd, msg, wParam, lParam))
-            return TRUE;
+        if (g_imguiReady && gameState.menuOpen && !g_faulted.load(std::memory_order_acquire))
+        {
+            bool handled = false;
+            if (!GuardedMenuInput(hWnd, msg, wParam, lParam, handled))
+                ReportFault("menu input");
+            else if (handled)
+                return TRUE;
+        }
 
         return CallWindowProcW(g_originalWndProc, hWnd, msg, wParam, lParam);
     }
@@ -93,31 +135,45 @@ namespace
         return true;
     }
 
+    // Everything we draw in one frame.
+    void DrawFrame(IDXGISwapChain* swapChain)
+    {
+        if (!g_imguiReady)
+            g_imguiReady = InitImGui(swapChain);
+
+        if (!g_imguiReady || !g_rtv)
+            return;
+
+        ImGui_ImplDX11_NewFrame();
+        ImGui_ImplWin32_NewFrame();
+        ImGui::NewFrame();
+
+        esp::Draw();          // always, menu open or not
+        esp::Aim();
+        RenderGui(gameState);
+
+        ImGui::Render();
+        g_context->OMSetRenderTargets(1, &g_rtv, nullptr);
+        ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
+    }
+
+    bool GuardedDrawFrame(IDXGISwapChain* swapChain)
+    {
+        __try { DrawFrame(swapChain); return true; }
+        __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    }
+
     HRESULT __stdcall HookedPresent(IDXGISwapChain* swapChain, UINT syncInterval, UINT flags)
     {
         hooks::CallGuard guard;
 
-        if (!g_stopping.load(std::memory_order_acquire))
+        if (!g_stopping.load(std::memory_order_acquire) && !g_faulted.load(std::memory_order_acquire)
+            && !GuardedDrawFrame(swapChain))
         {
-            if (!g_imguiReady)
-                g_imguiReady = InitImGui(swapChain);
-
-            if (g_imguiReady && g_rtv)
-            {
-                ImGui_ImplDX11_NewFrame();
-                ImGui_ImplWin32_NewFrame();
-                ImGui::NewFrame();
-
-                esp::Draw();          // always, menu open or not
-                esp::Aim();
-                RenderGui(gameState);
-
-                ImGui::Render();
-                g_context->OMSetRenderTargets(1, &g_rtv, nullptr);
-                ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
-            }
+            ReportFault("overlay drawing");
         }
 
+        // The game's own Present always runs, whatever happened above.
         return g_originalPresent(swapChain, syncInterval, flags);
     }
 
@@ -128,10 +184,16 @@ namespace
     {
         hooks::CallGuard guard;
 
-        ReleaseRenderTarget();
+        if (!GuardedReleaseRenderTarget())
+            ReportFault("resize (release)");
+
         HRESULT hr = g_originalResize(swapChain, count, width, height, format, flags);
-        if (SUCCEEDED(hr) && g_device && !g_stopping.load(std::memory_order_acquire))
-            CreateRenderTarget(swapChain);
+
+        if (SUCCEEDED(hr) && g_device && !g_stopping.load(std::memory_order_acquire)
+            && !g_faulted.load(std::memory_order_acquire) && !GuardedCreateRenderTarget(swapChain))
+        {
+            ReportFault("resize (recreate)");
+        }
         return hr;
     }
 
@@ -189,6 +251,20 @@ namespace
         UnregisterClassW(wc.lpszClassName, wc.hInstance);
         return ok;
     }
+
+    void ShutdownImGui()
+    {
+        ImGui_ImplDX11_Shutdown();
+        ImGui_ImplWin32_Shutdown();
+        ImGui::DestroyContext();
+    }
+
+    // After a drawing fault ImGui may be mid-frame; a failed shutdown only leaks, it must not crash.
+    bool GuardedShutdownImGui()
+    {
+        __try { ShutdownImGui(); return true; }
+        __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    }
 }
 
 namespace render
@@ -225,9 +301,8 @@ namespace render
     {
         if (g_imguiReady)
         {
-            ImGui_ImplDX11_Shutdown();
-            ImGui_ImplWin32_Shutdown();
-            ImGui::DestroyContext();
+            if (!GuardedShutdownImGui())
+                logger::Warn("ImGui shutdown faulted (after an earlier overlay fault); continuing unload");
             g_imguiReady = false;
         }
 

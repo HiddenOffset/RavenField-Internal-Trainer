@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
     <Filter Include="Core">
@@ -25,15 +25,11 @@
     <Filter Include="Libs\MinHook">
       <UniqueIdentifier>{484487c4-960b-4b74-819f-b54386f12f1c}</UniqueIdentifier>
     </Filter>
-    <Filter Include="legacy (not built)">
-      <UniqueIdentifier>{65d199c4-9994-4021-a823-6fb1aa2134c5}</UniqueIdentifier>
-    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="config.h"><Filter>Core</Filter></ClInclude>
     <ClInclude Include="esp.h"><Filter>Render</Filter></ClInclude>
     <ClInclude Include="features.h"><Filter>Game</Filter></ClInclude>
-    <ClInclude Include="framework.h"><Filter>Core</Filter></ClInclude>
     <ClInclude Include="game.h"><Filter>Game</Filter></ClInclude>
     <ClInclude Include="mono.h"><Filter>Game</Filter></ClInclude>
     <ClInclude Include="gamestate.h"><Filter>Core</Filter></ClInclude>
@@ -91,13 +87,5 @@
     <ClCompile Include="Lib\MinHook\src\trampoline.c"><Filter>Libs\MinHook</Filter></ClCompile>
     <ClCompile Include="Lib\MinHook\src\hde\hde32.c"><Filter>Libs\MinHook</Filter></ClCompile>
     <ClCompile Include="Lib\MinHook\src\hde\hde64.c"><Filter>Libs\MinHook</Filter></ClCompile>
-  </ItemGroup>
-  <ItemGroup>
-    <None Include="legacy\addresses.h"><Filter>legacy (not built)</Filter></None>
-    <None Include="legacy\hacks.cpp"><Filter>legacy (not built)</Filter></None>
-    <None Include="legacy\hacks.h"><Filter>legacy (not built)</Filter></None>
-    <None Include="legacy\offsets.h"><Filter>legacy (not built)</Filter></None>
-    <None Include="legacy\process.cpp"><Filter>legacy (not built)</Filter></None>
-    <None Include="legacy\process.h"><Filter>legacy (not built)</Filter></None>
   </ItemGroup>
 </Project>

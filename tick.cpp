@@ -33,6 +33,7 @@ namespace
 
     uint64_t g_frame = 0;               // main thread only
     std::atomic<bool> g_faulted{ false };
+    std::atomic<bool> g_installed{ false };
 
     // Marks the task done even if it faults, so a waiter never hangs. The project is built with /EHa,
     // so destructors run when a crash is caught by GuardedTick (and lock_guards unlock too).
@@ -132,10 +133,14 @@ namespace tick
             logger::Error("no LateUpdate address; main-thread tick unavailable");
             return false;
         }
-        return hooks::Create("PlayerFpParent.LateUpdate", lateUpdate,
-                             reinterpret_cast<void*>(&HookedLateUpdate),
-                             reinterpret_cast<void**>(&g_originalLateUpdate));
+        const bool ok = hooks::Create("PlayerFpParent.LateUpdate", lateUpdate,
+                                      reinterpret_cast<void*>(&HookedLateUpdate),
+                                      reinterpret_cast<void**>(&g_originalLateUpdate));
+        g_installed.store(ok, std::memory_order_release);
+        return ok;
     }
+
+    bool Installed() { return g_installed.load(std::memory_order_acquire); }
 
     bool RunOnMainThreadAndWait(std::function<void()> fn, DWORD timeoutMs)
     {

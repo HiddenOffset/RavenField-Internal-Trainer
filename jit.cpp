@@ -116,13 +116,13 @@ namespace jit
         return true;
     }
 
-    void LiteralPatch::Revert()
+    bool LiteralPatch::Revert()
     {
-        if (!address || !applied) return;
+        if (!address || !applied) return false;
 
         Bytes4 current{};
-        if (ReadBytes4(address, current) && current == patched)
-            WriteBytes4(address, normal);
+        const bool reverted = ReadBytes4(address, current) && current == patched && WriteBytes4(address, normal);
         applied = false;
+        return reverted;
     }
 }

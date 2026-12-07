@@ -24,5 +24,5 @@ namespace config
     // Extra settle time after the drain, so a thread returning out of a detour is past our code.
     constexpr DWORD kSettleMs = 100;
 
-    constexpr const char* kVersion = "2.0-dev";
+    constexpr const char* kVersion = "2.0";
 }

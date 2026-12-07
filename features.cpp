@@ -3,6 +3,7 @@
 #include "gamestate.h"
 #include "game.h"
 #include "mem.h"
+#include "log.h"
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -48,12 +49,12 @@ namespace
             }
         }
 
-        // Unload: restore only onto the object we took the original from.
-        void Release(uintptr_t object)
+        // Unload: restore only onto the object we took the original from. True if it wrote.
+        bool Release(uintptr_t object)
         {
-            if (active && object && owner == object)
-                mem::SafeWrite(object + offset, original);
+            const bool restored = active && object && owner == object && mem::SafeWrite(object + offset, original);
             active = false;
+            return restored;
         }
     };
 
@@ -82,8 +83,10 @@ namespace
                 mem::SafeWrite(object + offsets[i], value);
         }
 
-        void Restore(const std::vector<uintptr_t>& reachable)
+        // Returns how many objects were restored.
+        size_t Restore(const std::vector<uintptr_t>& reachable)
         {
+            size_t restored = 0;
             for (uintptr_t object : reachable)
             {
                 auto it = saved.find(object);
@@ -91,8 +94,10 @@ namespace
                     continue;
                 for (size_t i = 0; i < N; ++i)
                     mem::SafeWrite(object + offsets[i], it->second[i]);
+                ++restored;
             }
             saved.clear();
+            return restored;
         }
     };
 
@@ -308,37 +313,50 @@ namespace features
     {
         g_stopped.store(true, std::memory_order_release);
 
+        // Code patches don't depend on the player (or on field lookups): always put them back.
+        game::CodePatches& patches = game::Patches();
+        const bool flinchBalance = patches.flinchBalance.Revert();
+        const bool flinchDamage = patches.flinchDamage.Revert();
+        if (flinchBalance || flinchDamage)
+            logger::Info("restored: No damage flinch thresholds back to 5.0 (%s%s)",
+                         flinchBalance ? "balance" : "", flinchDamage ? (flinchBalance ? ", damage" : "damage") : "");
+        if (patches.hipPitch.Revert())
+            logger::Info("restored: hip-fire pitch target back to 0.1");
+
         const game::Offsets& f = game::Fields();
         if (!f.ok)
             return;
 
         const uintptr_t actor = game::PlayerActor();
         const uintptr_t controller = actor ? Read<uintptr_t>(actor + f.actorController) : 0;
+        if (!actor && (g_godMode.active || g_ignorePlayer.active || g_speed.active || g_maxBalance.active))
+            logger::Warn("no player (not in a match); player values can't be restored and are left as-is");
 
-        g_godMode.Release(actor);
-        g_ignorePlayer.Release(actor);
-        g_speed.Release(actor);
+        if (g_godMode.Release(actor))
+            logger::Info("restored: god mode (isInvulnerable)");
+        if (g_ignorePlayer.Release(actor))
+            logger::Info("restored: ignore player (isIgnored)");
+        if (g_speed.Release(actor))
+            logger::Info("restored: speed multiplier");
 
         if (g_maxBalance.active && g_maxBalance.owner == actor)
             mem::SafeWrite(actor + f.actorBalance, g_maxBalance.original);
-        g_maxBalance.Release(actor);
+        if (g_maxBalance.Release(actor))
+            logger::Info("restored: no fall (max balance)");
 
-        g_unlockCursor.Release(controller);
-        g_allowMouseLook.Release(controller);
+        if (g_unlockCursor.Release(controller) | g_allowMouseLook.Release(controller))
+            logger::Info("restored: cursor lock / mouse look");
 
         SetPerWeaponOffsets(f);
         const std::vector<uintptr_t> weapons = PlayerWeapons(f, actor);
-        g_noBob.Restore(weapons);
-        g_noRecoil.Restore(Configurations(f, weapons));
+        if (const size_t count = g_noBob.Restore(weapons))
+            logger::Info("restored: weapon bob on %zu weapon(s)", count);
+        if (const size_t count = g_noRecoil.Restore(Configurations(f, weapons)))
+            logger::Info("restored: recoil on %zu weapon(s)", count);
 
         const uintptr_t fpParent = controller ? Read<uintptr_t>(controller + f.fpsFpParent) : 0;
         const uintptr_t spring = fpParent ? Read<uintptr_t>(fpParent + f.fpParentRotationSpring) : 0;
-        g_swayLimits.Restore({ spring });
-
-        // Code patches don't depend on the player: always put the game's values back.
-        game::CodePatches& patches = game::Patches();
-        patches.flinchBalance.Revert();
-        patches.flinchDamage.Revert();
-        patches.hipPitch.Revert();
+        if (g_swayLimits.Restore({ spring }))
+            logger::Info("restored: look sway limits");
     }
 }
