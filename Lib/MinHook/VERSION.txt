@@ -1,0 +1,3 @@
+MinHook vendored from https://github.com/TsudaKageyu/minhook
+commit 1e2fe868bfae031db0013b4a51b73bd294ec23d6 (2026-11-30)
+Built from source as part of RavenFieldInternal.vcxproj (no prebuilt .lib).

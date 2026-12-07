@@ -1,28 +1,24 @@
 #include "pch.h"
 #include "gui.h"
+#include "config.h"
 #include "imgui.h"
+#include <cstdio>
 
 void RenderGui(GameState& state)
 {
-    if (state.menuOpen)
-    {
-        ImGui::Begin("1.0 by hiddenOffset", &state.menuOpen, ImGuiWindowFlags_AlwaysAutoResize);
+    if (!state.menuOpen)
+        return;
 
-        ImGui::Text("Press INSERT to toggle menu");
-        ImGui::Separator();
+    char title[64];
+    snprintf(title, sizeof(title), "RavenField Internal %s by hiddenOffset", config::kVersion);
 
-        ImGui::Checkbox("Infinite Health [numpad 1]", &state.health.enabled);
-        ImGui::Checkbox("Infinite Ammo [numpad 2]", &state.ammo.enabled);
-        ImGui::Checkbox("Spread [numpad 3]", &state.spread.enabled);
-        ImGui::Checkbox("No Overheat [numpad 4]", &state.overheat.enabled);
-        ImGui::Checkbox("No Fall [numpad 5]", &state.noFall.enabled);
+    ImGui::Begin(title, &state.menuOpen, ImGuiWindowFlags_AlwaysAutoResize);
 
-        ImGui::Text("Player Speed Multiplier");
-        ImGui::SliderFloat("##speedslider", &state.speedMulti, 1.0f, 10.0f);
+    ImGui::TextUnformatted("Injected and hooked (Phase 1 skeleton).");
+    ImGui::TextDisabled("No features are active yet. They return in Phase 4.");
+    ImGui::Separator();
+    ImGui::TextUnformatted("INSERT  toggle this menu");
+    ImGui::TextColored(ImVec4(1.0f, 0.35f, 0.35f, 1.0f), "END     unload (restores everything)");
 
-        ImGui::Separator();
-        ImGui::TextColored(ImVec4(1, 0, 0, 1), "Press END to Eject");
-
-        ImGui::End();
-    }
+    ImGui::End();
 }
