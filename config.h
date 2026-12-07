@@ -18,6 +18,9 @@ namespace config
     // If they don't, the DLL stays loaded instead of being freed under a running call.
     constexpr DWORD kDrainTimeoutMs = 3000;
 
+    // How long unload waits for a main-thread tick to run the restore before doing it itself.
+    constexpr DWORD kMainThreadWaitMs = 1000;
+
     // Extra settle time after the drain, so a thread returning out of a detour is past our code.
     constexpr DWORD kSettleMs = 100;
 

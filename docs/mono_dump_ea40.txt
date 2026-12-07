@@ -1,0 +1,927 @@
+RavenField Internal - Mono field dump (Assembly-CSharp)
+
+== EA40 offset check (from the external trainer) ==
+ActorManager           +0x100  List<Actor> actors             -> actors System.Collections.Generic.List<Actor>
+ActorManager           +0x110  local player Actor             -> player Actor
+ActorManager           +0x150  bool[,] visibility matrix      -> actorsCanSeeEachOther System.Boolean[,]
+ActorManager           +0x170  float[,] distance matrix       -> actorsDistance System.Single[,]
+Actor                  +0x18   team                           -> team System.Int32
+Actor                  +0x20   controller                     -> controller ActorController
+Actor                  +0x28   ActiveRaggy ragdoll            -> ragdoll ActiveRaggy
+Actor                  +0xA0   active weapon                  -> activeWeapon Weapon
+Actor                  +0xF8   Transform[] animatedBones      -> animatedBones UnityEngine.Transform[]
+Actor                  +0x100  Transform[] ragdollBones       -> ragdollBones UnityEngine.Transform[]
+Actor                  +0x120  teamActorIndex                 -> teamActorIndex System.Int32
+Actor                  +0x128  health                         -> health System.Single
+Actor                  +0x130  balance                        -> balance System.Single
+Actor                  +0x134  max balance                    -> maxBalance System.Single
+Actor                  +0x138  dead flag                      -> dead System.Boolean
+Actor                  +0x2A3  ignore player (old internal)   -> isIgnored System.Boolean
+Actor                  +0x2EC  cachedPosition                 -> cachedPosition UnityEngine.Vector3
+Actor                  +0x360  speed multiplier               -> speedMultiplier System.Single
+FpsActorController     +0x40   fpParent                       -> fpParent PlayerFpParent
+FpsActorController     +0x120  camera worldToLocal            -> activeCameraWorldToLocalMatrix UnityEngine.Matrix4x4
+FpsActorController     +0x160  camera localToWorld            -> activeCameraLocalToWorldMatrix UnityEngine.Matrix4x4
+PlayerFpParent         +0x58   Actor back-pointer             -> actor Actor
+PlayerFpParent         +0x68   rotationSpring                 -> rotationSpring Spring
+PlayerFpParent         +0xF4   ADS FOV ratio                  -> fovRatio System.Single
+PlayerFpParent         +0xFC   aiming                         -> aiming System.Boolean
+PlayerFpParent         +0x104  normal FOV                     -> normalFov System.Single
+PlayerFpParent         +0x108  zoom FOV                       -> zoomFov System.Single
+PlayerFpParent         +0x114  extraPitch                     -> extraPitch System.Single
+Weapon                 +0x40   configuration                  -> configuration Weapon.Configuration
+Weapon                 +0x138  walk bob multiplier            -> walkBobMultiplier System.Single
+Weapon                 +0x13C  sprint bob multiplier          -> sprintBobMultiplier System.Single
+Weapon                 +0x140  prone bob multiplier           -> proneBobMultiplier System.Single
+Weapon                 +0x14C  ammo                           -> ammo System.Int32
+Weapon                 +0x1A0  runtime spread                 -> followupSpreadMagnitude System.Single
+Weapon                 +0x1B4  heat                           -> heat System.Single
+Weapon                 +0x1F8  reserve ammo                   -> spareAmmo System.Int32
+Weapon/Configuration   +0xC0   kickback                       -> kickback System.Single
+Weapon/Configuration   +0xC4   random kick                    -> randomKick System.Single
+Weapon/Configuration   +0xC8   spread                         -> spread System.Single
+Weapon/Configuration   +0xCC   followup spread gain           -> followupSpreadGain System.Single
+ActiveRaggy            +0xB0   state                          -> state ActiveRaggy.State
+Spring                 +0x30   min limit (Vector3)            -> min UnityEngine.Vector3
+Spring                 +0x3C   max limit (Vector3)            -> max UnityEngine.Vector3
+
+== Full field lists ==
+
+class ActorManager
+  static 0x0     AI_VISION_OCCLUDER_LAYER                 System.Int32
+  static 0x0     CAN_SEE_RAY_NO_VEHICLE_MASK              System.Int32
+  static 0x0     CAN_SEE_RAY_INCLUDE_VEHICLE_MASK         System.Int32
+  static 0x0     CAN_SEE_RAYCAST_SAMPLES                  System.Int32
+  static 0x0     CAN_SEE_RAY_HORIZONTAL_JITTER            System.Single
+  static 0x0     CAN_SEE_RAY_VERTICAL_JITTER_PRONE        System.Single
+  static 0x0     CAN_SEE_RAY_VERTICAL_JITTER              System.Single
+  static 0x0     ACTOR_INTERACTION_MAX_REACTION_TIME      System.Single
+  static 0x0     MAX_INTERACTION_UPDATES_PER_FRAME        System.Int32
+  static 0x0     MAX_INTERACTION_VEHICLE_UPDATES_PER_FRAME System.Int32
+  static 0x0     PRONE_CAN_SEE_RAY_VERTICAL_OFFSET        System.Single
+  static 0x0     ACTOR_ALERT_HEARING_DISTANCE             System.Single
+  static 0x0     MIN_LOOKUP_ARRAY_DIMENSION               System.Int32
+  static 0x0     MIN_SMOKE_TARGET_SPACING                 System.Single
+  static 0x0     CAN_HEAR_MOVEMENT_PROXIMITY_SOUNDS_RANGE System.Single
+  static 0x0     DEFAULT_ACTOR_STATE_EVENT_CAPACITY       System.Int32
+  static 0x0     EXPLOSION_BLOCKING_MASK                  System.Int32
+  static 0x0     MAX_BALANCE_DAMAGE_THROUGH_WALL          System.Single
+  static 0x0     KICK_ACTOR_AMMO_RESERVE_DELAY            System.Single
+  static 0x0     BOT_NAME_FILE                            System.String
+         0x18    OnExplosion                              ActorManager.ExplosionEvent
+         0x228   currentCapturePointUpdateIndex           System.Int32
+         0x20    randomTeamSeed                           System.Int32[]
+         0x22C   isInitialized                            System.Boolean
+         0x28    vehicleParticles                         VehicleParticleManager
+  static 0x0     instance                                 ActorManager
+         0x30    actorPrefab                              UnityEngine.GameObject
+         0x38    imposterActorPrefab                      UnityEngine.GameObject
+         0x40    teamActorMaterial                        UnityEngine.Material[]
+         0x48    defaultTeamActorTexture                  UnityEngine.Texture2D[]
+         0x50    teamActorTextureOriginal                 UnityEngine.Texture2D
+         0x58    teamActorRT                              UnityEngine.RenderTexture[]
+         0x60    blitTeamColorMaterial                    UnityEngine.Material
+         0x68    boxManMesh                               UnityEngine.Mesh
+         0x70    defaultVehiclePrefabs                    UnityEngine.GameObject[]
+         0x78    defaultTurretPrefabs                     UnityEngine.GameObject[]
+         0x80    ammoReservePrefab                        UnityEngine.GameObject
+         0x88    tapePrefab                               UnityEngine.GameObject
+         0x90    defaultActorSkin                         ActorSkin
+         0x98    defaultActorNameSet                      ActorNameSet
+         0xA0    actorNameSet                             ActorNameSet
+         0xA8    walkmanAccessory                         ActorAccessory
+         0xB0    genericExplosionPrefab                   UnityEngine.GameObject
+         0xB8    bloodExplosion                           ExplodingProjectile.ExplosionConfiguration
+         0xC0    linearFalloffCurve                       UnityEngine.AnimationCurve
+         0xC8    sharpFalloffCurve                        UnityEngine.AnimationCurve
+         0xD0    smoothStepFalloffCurve                   UnityEngine.AnimationCurve
+         0x230   team0Bots                                System.Int32
+         0x234   team1Bots                                System.Int32
+         0x238   nextActorIndex                           System.Int32
+         0xD8    nextActorIndexTeam                       System.Int32[]
+         0xE0    actorSkin                                ActorSkin[]
+         0xE8    actorMaterials                           ActorMaterials[]
+         0xF0    hasDefaultSkin                           System.Boolean[]
+         0xF8    spawnPoints                              SpawnPoint[]
+         0x100   actors                                   System.Collections.Generic.List<Actor>
+         0x108   aiActorControllers                       System.Collections.Generic.List<AiActorController>
+         0x110   player                                   Actor
+         0x118   vehicles                                 System.Collections.Generic.List<Vehicle>
+         0x120   ladders                                  System.Collections.Generic.List<Ladder>
+         0x128   damageZones                              System.Collections.Generic.List<DamageZone>
+         0x130   speedLimitZones                          System.Collections.Generic.List<SpeedLimitZone>
+         0x23C   debug                                    System.Boolean
+         0x138   actorsOnTeam                             System.Collections.Generic.List<Actor>[]
+         0x140   aliveActors                              System.Collections.Generic.Dictionary<System.Int32,System.Collections.Generic.List<Actor>>
+         0x148   squadsOnTeam                             System.Collections.Generic.List<Squad>[]
+         0x150   actorsCanSeeEachOther                    System.Boolean[,]
+         0x158   actorCanHearEnemy                        System.Boolean[]
+         0x160   teammateActorCanSeePlayer                System.Boolean[]
+         0x168   teammateActorDistanceToPlayer            System.Single[]
+         0x170   actorsDistance                           System.Single[,]
+         0x178   nextTarget                               Actor[]
+         0x180   pendingNextTarget                        Actor[]
+         0x188   nextTargetDistance                       System.Single[]
+         0x240   interactionUpdatesPerFrame               System.Int32
+         0x244   lastAiUpdateEnd                          System.Int32
+         0x248   playerActorIndex                         System.Int32
+         0x190   actorData                                System.Collections.Generic.List<ActorData>
+         0x24C   lookupTablesInitialized                  System.Boolean
+         0x198   availableVehiclesBySpawnPoint            System.Collections.Generic.Dictionary<SpawnPoint,System.Collections.Generic.List<Vehicle>>
+         0x1A0   smokeTargets                             System.Collections.Generic.List<ActorManager.SmokeTarget>[]
+         0x1A8   smokeTargetUpdateIndex                   System.Int32[]
+         0x1B0   activeTriggers                           System.Collections.Generic.List<Ravenfield.Trigger.TriggerVolume.RuntimeData>
+         0x1B8   triggerStates                            System.Collections.Generic.List<Ravenfield.Trigger.TriggerVolumeActorState>
+         0x250   bloodParticleLifetime                    System.Single
+         0x254   bloodParticleSpeedMultiplier             System.Single
+         0x258   bloodParticleVerticalLaunchSpeed         System.Single
+         0x25C   bloodParticleSize                        System.Single
+         0x1C0   onActorDied                              ActorManager.DelOnActorDied
+         0x1C8   onVehicleDisabled                        ActorManager.DelOnVehicleDamageEvent
+         0x1D0   onVehicleDestroyed                       ActorManager.DelOnVehicleDamageEvent
+         0x1D8   onActorEnteredSeat                       ActorManager.DelOnActorSeatChange
+         0x1E0   onActorLeftSeat                          ActorManager.DelOnActorSeatChange
+  static 0x0     TARGET_AI_TICK_RATE_HZ                   System.Single
+  static 0x0     TARGET_AI_TICK_RATE_PERIOD_TIME          System.Single
+  static 0x0     MAX_AI_TICKS_PER_FRAME                   System.Int32
+         0x260   ai_ticked                                System.Int32
+         0x264   ai_maxTickCount                          System.Int32
+         0x268   ai_tickFillRatio                         System.Single
+  static 0x8     attackingActors                          System.Collections.Generic.List<System.Int32>
+         0x26C   interactionIteratorTeam0                 System.Int32
+         0x270   interactionIteratorTeam1                 System.Int32
+         0x274   interactionIteratorVehicle               System.Int32
+         0x1E8   interactionIteratorSquads                System.Int32[]
+  static 0x0     MAX_AI_ACTORS_PLAYING_FOOTSTEPS          System.Int32
+  static 0x10    ACTOR_INSTANTIATE_POSITION               UnityEngine.Vector3
+         0x1F0   lastExplosion                            ExplosionInfo
+  -- inherited from MonoBehaviour
+  -- inherited from Behaviour
+  -- inherited from Component
+  -- inherited from Object
+         0x10    m_CachedPtr                              System.IntPtr
+  static 0x0     OffsetOfInstanceIDInCPlusPlusObject      System.Int32
+  static 0x0     objectIsNullMessage                      System.String
+  static 0x0     cloneDestroyedMessage                    System.String
+  -- inherited from Object
+
+class Actor
+  static 0x0     FOOTSTEP_PHASE_PER_SPEED                 System.Single
+  static 0x0     HERO_ARMOR_MAX_DAMAGE                    System.Single
+  static 0x0     HERO_ARMOR_MAX_BALANCE_DAMAGE            System.Single
+  static 0x0     HERO_ARMOR_IGNORE_PROJECTILES_TIME       System.Single
+  static 0x0     HERO_ARMOR_ACCUMULATED_DAMAGE_DRAIN_RATE System.Single
+  static 0x0     PROJECT_TO_GROUND_MASK                   System.Int32
+  static 0x0     PARACHUTE_FALL_SPEED                     System.Single
+  static 0x0     PARACHUTE_MOVE_SPEED                     System.Single
+  static 0x0     PARACHUTE_ACCELERATION                   System.Single
+  static 0x0     ACTOR_COLLISION_LAYER                    System.Int32
+  static 0x0     MOVEMENT_LERP_SPEED                      System.Single
+  static 0x0     TURN_MOVEMENT_FORWARD_SLERP              System.Single
+  static 0x0     CLAMP_FACING_ANGLE                       System.Single
+  static 0x0     CLAMP_FACING_ANGLE_CROUCH_ALERTED        System.Single
+  static 0x0     CLAMP_FACING_ANGLE_PRONE                 System.Single
+  static 0x0     OFFSET_RETURN_SPEED                      System.Single
+  static 0x0     GETUP_HEIGHT_PADDING                     System.Single
+  static 0x0     RAGDOLL_GETUP_SPEED_THRESHOLD            System.Single
+  static 0x0     RAGDOLL_TOSS_BALANCE_DAMAGE_THRESHOLD    System.Single
+  static 0x0     RAGDOLL_TOSS_FORCE_MAGNITUDE             System.Single
+  static 0x0     HEIGHT_OFFSET_RETURN_SPEED               System.Single
+  static 0x0     PROJECT_TO_GROUND_THRESHOLD              System.Single
+  static 0x0     PROJECT_TO_GROUND_SPHERECAST_RADIUS      System.Single
+  static 0x0     RAGDOLL_DRIVE_SPRING                     System.Single
+  static 0x0     RAGDOLL_DRIVE_DAMPING                    System.Single
+  static 0x0     RAGDOLL_DEAD_DRIVE_SPRING                System.Single
+  static 0x0     RAGDOLL_DEAD_DRIVE_DAMPING               System.Single
+  static 0x0     RAGDOLL_IN_WATER_SPEED_THRESHOLD         System.Single
+  static 0x0     STOP_RAGDOLL_IN_WATER_SPEED_THRESHOLD    System.Single
+  static 0x0     SPLASH_IN_WATER_SPEED_THRESHOLD          System.Single
+  static 0x0     BALANCE_GAIN_PER_SECOND                  System.Single
+  static 0x0     AIM_ANIMATION_LAYER                      System.Int32
+  static 0x0     RAGDOLL_ANIMATION_LAYER                  System.Int32
+  static 0x0     RAGDOLL_SWIM_MOVE_ACCELERATION           System.Single
+  static 0x0     RAGDOLL_SWIM_FLOAT_ANTI_GRAVITY_MULTIPLIER System.Single
+  static 0x0     LADDER_SPEED                             System.Single
+  static 0x0     FALL_DAMAGE_DAMAGE_THRESHOLD             System.Single
+  static 0x0     FALL_DAMAGE_LETHAL_THRESHOLD             System.Single
+  static 0x0     MAX_BLOOD_DROPS_PER_DAMAGE               System.Int32
+  static 0x0     BONUS_SPRINT_SPEED_CHARGE_TIME           System.Single
+  static 0x0     BONUS_SPRINT_SPEED_CHARGE_TIME_SPAWNED   System.Single
+  static 0x0     DEFAULT_MAX_HEALTH                       System.Single
+  static 0x0     DEFAULT_MAX_BALANCE                      System.Single
+  static 0x0     MAKE_PROXIMITY_NOISE_MOVEMENT_SPEED      System.Single
+  static 0x0     DEFAULT_HIGHLIGHT_TIME                   System.Single
+  static 0x0     ANIM_PAR_RESET                           System.Int32
+  static 0x4     ANIM_PAR_RAGDOLLED                       System.Int32
+  static 0x8     ANIM_PAR_FALLING                         System.Int32
+  static 0xC     ANIM_PAR_JUMP                            System.Int32
+  static 0x10    ANIM_PAR_ON_BACK                         System.Int32
+  static 0x14    ANIM_PAR_MOVING                          System.Int32
+  static 0x18    ANIM_PAR_MOVEMENT_X                      System.Int32
+  static 0x1C    ANIM_PAR_MOVEMENT_Y                      System.Int32
+  static 0x20    ANIM_PAR_DEAD                            System.Int32
+  static 0x24    ANIM_PAR_SEATED                          System.Int32
+  static 0x28    ANIM_PAR_LEAN                            System.Int32
+  static 0x2C    ANIM_PAR_HAIL                            System.Int32
+  static 0x30    ANIM_PAR_REGROUP                         System.Int32
+  static 0x34    ANIM_PAR_MOVE                            System.Int32
+  static 0x38    ANIM_PAR_HALT                            System.Int32
+  static 0x3C    ANIM_PAR_HURT                            System.Int32
+  static 0x40    ANIM_PAR_HURT_X                          System.Int32
+  static 0x44    ANIM_PAR_CROUCHED                        System.Int32
+  static 0x48    ANIM_PAR_PRONE                           System.Int32
+  static 0x4C    ANIM_PAR_SWIM                            System.Int32
+  static 0x50    ANIM_PAR_SWIM_FORWARD                    System.Int32
+  static 0x54    ANIM_PAR_SPRINTING                       System.Int32
+  static 0x58    ANIM_PAR_SEATED_TYPE                     System.Int32
+  static 0x5C    ANIM_PAR_POSE_TYPE                       System.Int32
+  static 0x60    ANIM_PAR_IDLE                            System.Int32
+  static 0x64    ANIM_PAR_MELEE                           System.Int32
+  static 0x68    ANIM_PAR_CHAT                            System.Int32
+  static 0x6C    ANIM_PAR_RELOADING                       System.Int32
+  static 0x70    ANIM_PAR_SEATED_DIRECTION                System.Int32
+  static 0x74    ANIM_PAR_CLIMBING                        System.Int32
+  static 0x78    ANIM_PAR_LADDER_Y                        System.Int32
+  static 0x7C    ANIM_PAR_PARACHUTE                       System.Int32
+  static 0x80    ANIM_PAR_CLIMB_OBSTACLE                  System.Int32
+  static 0x84    ANIM_PAR_UNHOLSTER                       System.Int32
+  static 0x88    ANIM_PAR_UNARMED                         System.Int32
+  static 0x8C    ANIM_PAR_RANDOM                          System.Int32
+  static 0x90    ANIM_PAR_IDLE_TYPE                       System.Int32
+  static 0x94    ANIM_PAR_THROW                           System.Int32
+  static 0x98    ANIM_PAR_TOSS                            System.Int32
+         0x20    controller                               ActorController
+         0x28    ragdoll                                  ActiveRaggy
+         0x30    animator                                 UnityEngine.Animator
+         0x110   autoMoveActor                            System.Boolean
+         0x38    hipRigidbody                             UnityEngine.Rigidbody
+         0x40    headRigidbody                            UnityEngine.Rigidbody
+         0x48    parachuteParent                          UnityEngine.Transform
+         0x50    parachuteAnimation                       UnityEngine.Animation
+         0x58    parachuteRenderer                        UnityEngine.MeshRenderer
+         0x114   closestEnemyDistancePreShift             System.Single
+         0x118   closestEnemyDistance                     System.Single
+         0x11C   actorIndex                               System.Int32
+         0x120   teamActorIndex                           System.Int32
+         0x60    accessoryRenderer                        System.Collections.Generic.List<UnityEngine.Renderer>
+         0x68    accessoryRagdollRenderer                 System.Collections.Generic.List<UnityEngine.Renderer>
+         0x124   deathTimestamp                           System.Single
+         0x128   health                                   System.Single
+         0x12C   maxHealth                                System.Single
+         0x130   balance                                  System.Single
+         0x134   maxBalance                               System.Single
+         0x138   dead                                     System.Boolean
+         0x139   fallenOver                               System.Boolean
+         0x13A   makesProximityMovementNoise              System.Boolean
+         0x13B   wantsToGetUp                             System.Boolean
+         0x70    hitboxColliders                          UnityEngine.Collider[]
+         0x78    ragdollColliders                         UnityEngine.Collider[]
+         0x80    ik                                       ActorIk
+         0x13C   movement                                 UnityEngine.Vector2
+         0x144   parentOffset                             UnityEngine.Vector3
+         0x88    originalParent                           UnityEngine.Transform
+         0x90    animatedParentObject                     UnityEngine.Transform
+         0x150   fallAction                               TimedAction
+         0x15C   stopFallAction                           TimedAction
+         0x168   getupAction                              TimedAction
+         0x174   preventWaterRagdollAction                TimedAction
+         0x180   highlightAction                          TimedAction
+         0x18C   isHighPriotityTargetAction               TimedAction
+         0x198   hurtAction                               TimedAction
+         0x1A4   justExitedLadderAction                   TimedAction
+         0x1B0   immersedInWater                          System.Boolean
+         0x1B1   feetAreInWater                           System.Boolean
+         0x1B4   waterDepth                               System.Single
+         0x1B8   waterHeight                              System.Single
+         0x1BC   swimmingAction                           TimedAction
+         0x1C8   aimAnimationLayerWeight                  System.Single
+         0x1CC   parachuteDeployed                        System.Boolean
+         0x1CD   canDeployParachute                       System.Boolean
+         0x1D0   parachuteDeployAction                    TimedAction
+         0x1DC   parachuteDeployStunAction                TimedAction
+         0x1E8   parachuteVelocity                        UnityEngine.Vector3
+         0x1F4   canUseParachuteAction                    TimedAction
+         0x200   splashCooldownAction                     TimedAction
+         0x20C   recentlyInWaterAction                    TimedAction
+         0x218   climbObstacleAction                      TimedAction
+         0x224   climbObstacleCooldownAction              TimedAction
+         0x230   climbObstacleAnimationAction             TimedAction
+         0x23C   climbObstacleAnimationCooldown           TimedAction
+         0x248   justChangedProneStanceAction             TimedAction
+         0x254   isFallingAsRagdoll                       System.Boolean
+         0x258   fallStartHeight                          System.Single
+         0x25C   climbObstacleStartPosition               UnityEngine.Vector3
+         0x268   climbObstacleFlatDelta                   UnityEngine.Vector3
+         0x274   climbObstacleDeltaHeight                 System.Single
+         0x278   isMantlingWall                           System.Boolean
+         0x27C   stance                                   Actor.Stance
+         0x280   wantedStance                             Actor.Stance
+         0x284   moving                                   System.Boolean
+         0x288   bonusSprintSpeedAction                   TimedAction
+         0x294   justFellNaturallyAction                  TimedAction
+         0x2A0   isFrozen                                 System.Boolean
+         0x2A1   isRendered                               System.Boolean
+         0x2A2   isDeactivated                            System.Boolean
+         0x2A3   isIgnored                                System.Boolean
+         0x2A4   visibilityDistanceModifier               System.Single
+         0x2A8   attackersIgnoreEngagementRules           System.Boolean
+         0x2AC   movementSpeedMultiplier                  System.Single
+         0x2B0   justResuppliedAmmoAction                 TimedAction
+         0x2BC   justResuppliedHealthAction               TimedAction
+         0x2C8   justResuppliedAtCrateAction              TimedAction
+         0x2D4   disableForceSleepAction                  TimedAction
+         0x98    ladder                                   Ladder
+         0x2E0   ladderHeight                             System.Single
+         0x2E4   smoothLadderClimbInput                   System.Single
+         0x2E8   cachedTargetType                         Actor.TargetType
+         0x2EC   cachedPosition                           UnityEngine.Vector3
+         0x2F8   cachedVelocity                           UnityEngine.Vector3
+         0x304   cachedArmorRating                        Vehicle.ArmorRating
+         0x308   cachedIsHighlighted                      System.Boolean
+         0xA0    activeWeapon                             Weapon
+         0xA8    weapons                                  Weapon[]
+         0xB0    lastUnholsteredCarriedWeapon             Weapon
+         0x30C   activeWeaponSlot                         System.Int32
+         0x310   wasFiring                                System.Boolean
+         0x311   aiming                                   System.Boolean
+         0x314   aimingAction                             TimedAction
+         0x320   hasAmmoBox                               System.Boolean
+         0x324   ammoBoxSlot                              System.Int32
+         0x328   hasMedipack                              System.Boolean
+         0x32C   medipackSlot                             System.Int32
+         0x330   hasRepairTool                            System.Boolean
+         0x334   repairToolSlot                           System.Int32
+         0x338   hasSmokeScreen                           System.Boolean
+         0x33C   smokeScreenSlot                          System.Int32
+         0x340   aiControlled                             System.Boolean
+         0x341   needsResupply                            System.Boolean
+         0xB8    seat                                     Seat
+         0x344   cannotEnterVehicleAction                 TimedAction
+         0xC0    skinnedRenderer                          UnityEngine.SkinnedMeshRenderer
+         0xC8    skinnedRendererRagdoll                   UnityEngine.SkinnedMeshRenderer
+         0xD0    weaponImposterRenderers                  System.Collections.Generic.Dictionary<Weapon,UnityEngine.Renderer[]>
+         0x350   distanceCull                             System.Boolean
+         0x351   dropsAmmoOnKick                          System.Boolean
+         0x352   hasSpawnedAmmoReserve                    System.Boolean
+         0x353   isInvulnerable                           System.Boolean
+         0x354   isScheduledToSpawn                       System.Boolean
+         0xD8    rigidbody                                UnityEngine.Rigidbody
+         0xE0    overrideActorSkin                        ActorSkin
+         0xE8    _name                                    System.String
+         0xF0    scoreboardEntry                          ScoreboardActorEntry
+         0x355   footstepPhaseUnderHalf                   System.Boolean
+         0x358   footstepPhase                            System.Single
+         0x35C   muteFootsteps                            System.Boolean
+         0x360   speedMultiplier                          System.Single
+         0x364   hasHeroArmor                             System.Boolean
+         0x368   heroArmorIgnoreDamageAction              TimedAction
+         0x374   accumulatedHeroArmorDamage               System.Single
+         0x378   lastSoldierHeight                        System.Single
+         0x37C   animatedSoldierHeightOffset              System.Single
+         0x380   movementPosition                         UnityEngine.Vector3
+         0xF8    animatedBones                            UnityEngine.Transform[]
+         0x100   ragdollBones                             UnityEngine.Transform[]
+         0x38C   movingPlatformDelta                      UnityEngine.Vector3
+         0x108   onTakeDamage                             Lua.ScriptEvent<Actor,Actor,DamageInfo>
+         0x398   wantedAnimatorCullMode                   UnityEngine.AnimatorCullingMode
+         0x39C   forceAnimatorNeverCull                   System.Boolean
+         0x39D   isInvisibleFollower                      System.Boolean
+         0x3A0   coyoteTime                               TimedAction
+  static 0x0     PARACHUTE_RAYCAST_OFFSET                 System.Single
+  static 0x9C    removePitchEuler                         UnityEngine.Vector3
+  static 0xA8    rayHits                                  UnityEngine.RaycastHit[]
+         0x3AC   ragdollExceedsFallingSpeed               System.Boolean
+  -- inherited from Hurtable
+         0x18    team                                     System.Int32
+  -- inherited from MonoBehaviour
+  -- inherited from Behaviour
+  -- inherited from Component
+  -- inherited from Object
+         0x10    m_CachedPtr                              System.IntPtr
+  static 0x0     OffsetOfInstanceIDInCPlusPlusObject      System.Int32
+  static 0x0     objectIsNullMessage                      System.String
+  static 0x0     cloneDestroyedMessage                    System.String
+  -- inherited from Object
+
+class FpsActorController
+  static 0x0     instance                                 FpsActorController
+  static 0x8     controlHints                             FpsActorController.ControlHints
+  static 0x0     BACKGROUND_LAYER                         System.Int32
+  static 0x0     FIRST_PERSON_LAYER                       System.Int32
+  static 0x0     PLAYER_LAYER                             System.Int32
+  static 0x0     BASE_SENSITIVITY                         System.Single
+  static 0x0     OVERRIDE_CAMERA_LAYER_CULLING_MASK_SHOW_HUD System.Int32
+  static 0x0     OVERRIDE_CAMERA_LAYER_CULLING_MASK       System.Int32
+  static 0x0     KICK_TIME                                System.Single
+  static 0x0     KICK_RADIUS                              System.Single
+  static 0x0     KICK_RANGE                               System.Single
+  static 0x0     KICK_MASK                                System.Int32
+  static 0x0     KICK_DAMAGE                              System.Single
+  static 0x0     KICK_BALANCE_DAMAGE                      System.Single
+  static 0x0     KICK_FORCE                               System.Single
+  static 0x0     KICK_FLIP_VEHICLE_MASS_THRESHOLD         System.Single
+  static 0x0     GETUP_WALK_SPEED                         System.Single
+  static 0x0     STAND_WALK_SPEED                         System.Single
+  static 0x0     CROUCH_WALK_SPEED                        System.Single
+  static 0x0     PRONE_WALK_SPEED                         System.Single
+  static 0x0     DEFAULT_JUMP_SPEED                       System.Single
+  static 0x0     FALLING_BALANCE_DRAIN_PER_METER          System.Single
+  static 0x0     BASE_SPRINT_SPEED                        System.Single
+  static 0x0     BONUS_SPRINT_SPEED                       System.Single
+  static 0x0     PRONE_ACTOR_MODEL_LOCAL_OFFSET_Z         System.Single
+  static 0x0     PRONE_MOUSE_X_PAD                        System.Single
+  static 0x0     STAND_MOUSE_X_PAD                        System.Single
+  static 0x0     CHANGE_ACTOR_MODEL_OFFSET_SPEED          System.Single
+  static 0x0     LEAN_SPEED                               System.Single
+  static 0x0     DEATH_TO_LOADOUT_TIME                    System.Single
+  static 0x0     USE_LAYER_MASK                           System.Int32
+  static 0x0     MAX_USE_DISTANCE                         System.Single
+  static 0x0     MAX_CALL_DISTANCE                        System.Single
+  static 0x0     CALL_MAX_OFFSET                          System.Single
+  static 0x0     CALL_BLOCK_MASK                          System.Int32
+  static 0x0     SEAT_CAMERA_OFFSET_UP                    System.Single
+  static 0x0     SEAT_CAMERA_OFFSET_FORWARD               System.Single
+  static 0x0     LADDER_CAMERA_OFFSET_UP                  System.Single
+  static 0x0     LADDER_CAMERA_OFFSET_FORWARD             System.Single
+  static 0x0     EXIT_VEHICLE_PAD_UP                      System.Single
+  static 0x0     HELICOPTER_FOV                           System.Single
+  static 0x0     HELICOPTER_ZOOM_FOV                      System.Single
+  static 0x0     DEFAULT_FOV                              System.Single
+  static 0x0     DEFAULT_ZOOM_FOV                         System.Single
+  static 0x0     CAMERA_RETURN_SPEED                      System.Single
+  static 0x0     CAMERA_CHANGE_HEIGHT_SPEED               System.Single
+  static 0x0     CAMERA_STANCE_HEIGHT_OFFSET              System.Single
+  static 0x0     STAND_HEIGHT                             System.Single
+  static 0x0     CROUCH_HEIGHT                            System.Single
+  static 0x0     PRONE_HEIGHT                             System.Single
+  static 0x0     PRONE_CAMERA_HEIGHT                      System.Single
+  static 0x0     STANCE_CHANGE_SPHERECAST_RADIUS          System.Single
+  static 0x0     STANCE_CHANGE_SPHERECAST_MASK            System.Int32
+  static 0x0     CAMERA_LAYER_MASK                        System.Int32
+  static 0x0     LQ_DISTANCE                              System.Single
+  static 0x0     STAND_ON_VEHICLE_CAN_RAM_THRESHOLD       System.Single
+         0x20    fpCamera                                 UnityEngine.Camera
+         0x28    fpViewModelCamera                        UnityEngine.Camera
+         0x30    fpCameraRoot                             UnityEngine.Transform
+         0x38    tpCamera                                 UnityEngine.Camera
+         0x40    fpParent                                 PlayerFpParent
+         0x48    weaponParent                             UnityEngine.Transform
+         0x50    tpWeaponParent                           UnityEngine.Transform
+         0x58    bulletFlybySoundbank                     SoundBank
+         0x60    audioListenerAutoParent                  ParentToMainCamera
+         0x68    fpLightIntensity                         FPLightIntensity
+         0x120   activeCameraWorldToLocalMatrix           UnityEngine.Matrix4x4
+         0x160   activeCameraLocalToWorldMatrix           UnityEngine.Matrix4x4
+         0x70    kickAnimation                            UnityEngine.Animation
+         0x78    kickRenderer                             UnityEngine.SkinnedMeshRenderer
+         0x80    kickSound                                UnityEngine.AudioSource
+         0x88    kickHitSound                             UnityEngine.AudioClip
+         0x1A0   lqDistance                               System.Single
+         0x1A4   firstPerson                              System.Boolean
+         0x1A5   hasAcceptedLoadoutAfterDeath             System.Boolean
+         0x90    characterController                      UnityEngine.CharacterController
+         0x98    controller                               UnityStandardAssets.Characters.FirstPerson.FirstPersonController
+         0xA0    smoothPlayerMovement                     SmoothPlayerMovement
+         0xA8    thirdpersonRenderers                     UnityEngine.Renderer[]
+         0x1A8   fpCameraParentOffset                     UnityEngine.Vector3
+         0x1B4   actorLocalOrigin                         UnityEngine.Vector3
+         0xB0    overrideCamera                           UnityEngine.Camera
+         0x1C0   inputEnabled                             System.Boolean
+         0x1C1   controllerMovementEnabled                System.Boolean
+         0x1C2   movementInputEnabled                     System.Boolean
+         0x1C3   crouching                                System.Boolean
+         0x1C4   getupSlowMove                            System.Boolean
+         0x1C5   allowKick                                System.Boolean
+         0x1C6   allowJump                                System.Boolean
+         0x1C7   allowChangeStance                        System.Boolean
+         0x1C8   allowLean                                System.Boolean
+         0x1C9   allowSprint                              System.Boolean
+         0x1CA   allowSprintWhileAiming                   System.Boolean
+         0x1CB   allowFireWhileSprinting                  System.Boolean
+         0x1CC   ragdollPreventsMovement                  System.Boolean
+         0x1CD   mouseViewLocked                          System.Boolean
+         0x1CE   allowMouseViewWhileAiming                System.Boolean
+         0x1CF   inPhotoMode                              System.Boolean
+         0xB8    photoModeOverridenCamera                 UnityEngine.Camera
+         0x1D0   cannotLeaveAction                        TimedAction
+         0x1DC   hasNotBeenGroundedAction                 TimedAction
+         0x1E8   sprintCannotFireAction                   TimedAction
+         0x1F4   kickAction                               TimedAction
+         0x200   kickCooldownAction                       TimedAction
+         0x20C   readyToRespawnCooldownAction             TimedAction
+         0x218   blackoutAction                           TimedAction
+         0xC0    blackoutTexture                          UnityEngine.Texture2D
+         0x224   playingVictoryAnimation                  System.Boolean
+         0x228   victoryCameraAnimationAction             TimedAction
+         0x234   victoryCameraSequence                    TimedAction
+         0x240   victoryCameraForwardFlat                 UnityEngine.Vector3
+         0x24C   victoryCameraTargetPosition              UnityEngine.Vector3
+         0x258   victoryCameraDeltaOriginLook             UnityEngine.Vector3
+         0x264   victoryCameraTargetLook                  UnityEngine.Vector3
+         0xC8    goggles                                  NightVision
+         0xD0    playerSquad                              Squad
+         0x270   squadKeyTapAction                        TimedAction
+         0x27C   pointOrderBaseType                       SquadPointUi.SquadPointOrderBaseType
+         0x280   pointOrderCanceled                       System.Boolean
+         0x284   aimInput                                 PlayerActionInput
+         0x290   crouchInput                              PlayerActionInput
+         0x29C   proneInput                               PlayerActionInput
+         0x2A8   sprintInput                              PlayerActionInput
+         0x2B4   readyToIssueRegroupOrder                 System.Boolean
+         0x2B5   vehicleThirdPersonCamera                 System.Boolean
+         0x2B6   helicopterAutoHoverEnabled               System.Boolean
+         0x2B8   disallowTogglePhotoModeAction            TimedAction
+         0x2C4   faceKillerOrigin                         UnityEngine.Quaternion
+         0xD8    killer                                   Actor
+         0x2D4   faceKillerAction                         TimedAction
+         0x2E0   cameraHeight                             System.Single
+         0x2E4   targetCameraHeight                       System.Single
+         0x2E8   allowPlayerControlledTpCamera            System.Boolean
+         0x2E9   unlockCursorRavenscriptOverride          System.Boolean
+         0x2EA   allowMouseLookRavenscriptOverride        System.Boolean
+         0x2EB   allowExitVehicle                         System.Boolean
+         0x2EC   mouseSensitivity                         System.Single
+         0x2F0   smoothLean                               System.Single
+         0xE0    movingPlatform                           UnityEngine.Transform
+         0xE8    movingPlatformVehicle                    Vehicle
+         0x2F4   cameraRenderOptions                      CameraRenderOptions
+         0x2F6   allowAutoWaveRespawn                     System.Boolean
+         0xF0    clothFoleySounds                         SoundBank
+         0x2F7   isOverridingFirstPersonItem              System.Boolean
+         0x2F8   activeWeaponBeforeOverride               System.Int32
+         0xF8    firstPersonItemOverride                  UnityEngine.GameObject
+         0x100   freezeCharacterControllerCoroutine       UnityEngine.Coroutine
+  static 0x0     KILL_CAM_FRAMING_TEST_DIRECTIONS         System.Int32
+  static 0x10    KILL_CAM_FRAMING_OFFSET_RANGES           System.Single[]
+         0x2FC   faceKillerOriginCameraPosition           UnityEngine.Vector3
+         0x308   faceKillerTargetCameraPosition           UnityEngine.Vector3
+         0x314   lockCursor                               System.Boolean
+         0x108   useRayHoverCollider                      UnityEngine.Collider
+         0x110   useRayHoverSeat                          Seat
+         0x118   useRayHoverUsable                        Ravenfield.Trigger.TriggerUsable
+         0x315   useConsumed                              System.Boolean
+         0x318   tpCameraTrackingPosition                 UnityEngine.Vector3
+  static 0x0     CLOTH_FOLEY_VOLUME_MULTIPLIER            System.Single
+  -- inherited from ActorController
+         0x18    actor                                    Actor
+  -- inherited from MonoBehaviour
+  -- inherited from Behaviour
+  -- inherited from Component
+  -- inherited from Object
+         0x10    m_CachedPtr                              System.IntPtr
+  static 0x0     OffsetOfInstanceIDInCPlusPlusObject      System.Int32
+  static 0x0     objectIsNullMessage                      System.String
+  static 0x0     cloneDestroyedMessage                    System.String
+  -- inherited from Object
+
+class PlayerFpParent
+  static 0x0     CAMERA_HIP_FOV                           System.Single
+  static 0x0     CAMERA_AIM_FOV                           System.Single
+  static 0x0     FOV_SPEED                                System.Single
+  static 0x0     POSITION_SPRING                          System.Single
+  static 0x0     POSITION_DRAG                            System.Single
+  static 0x0     MAX_POSITION_OFFSET                      System.Single
+  static 0x0     POSITION_SPRING_ITERAIONS                System.Int32
+  static 0x0     ROTATION_SPRING                          System.Single
+  static 0x0     ROTATION_DRAG                            System.Single
+  static 0x0     MAX_ROTATION_OFFSET                      System.Single
+  static 0x0     ROTATION_IMPULSE_GAIN                    System.Single
+  static 0x0     ROTATION_SPRING_ITERAIONS                System.Int32
+  static 0x0     CAMERA_KICK_MULTIPLIER                   System.Single
+  static 0x0     WEAPON_EXTRA_PITCH                       System.Single
+  static 0x0     LEAN_MAX_HEAD_OFFSET_LEFT                System.Single
+  static 0x0     LEAN_MAX_HEAD_OFFSET_RIGHT               System.Single
+  static 0x0     LEAN_MAX_WEAPON_OFFSET_LEFT              System.Single
+  static 0x0     LEAN_MAX_WEAPON_OFFSET_RIGHT             System.Single
+  static 0x0     LEAN_MAX_CAMERA_ROLL_ANGLE               System.Single
+  static 0x0     LEAN_MAX_ROLL_ANGLE                      System.Single
+  static 0x0     LEAN_HEAD_SPHERECAST_RADIUS              System.Single
+  static 0x0     SCREENSHAKE_WEAPON_SHAKE                 System.Single
+  static 0x0     SCREENSHAKE_ITERATION_TIME               System.Single
+  static 0x0     WALK_OFFSET_MAGNITUDE_AIMING             System.Single
+  static 0x0     WALK_OFFSET_MAGNITUDE                    System.Single
+  static 0x0     WALK_OFFSET_MAGNITUDE_CHANGE_SPEED       System.Single
+  static 0x0     JUMP_OFFSET_MAGNITUDE_CHANGE_SPEED_FALLING System.Single
+  static 0x0     PRONE_OFFSET_MAGNITUDE_CHANGE_SPEED      System.Single
+  static 0x0     PRONE_MAGNITUDE                          System.Single
+  static 0x0     PRONE_MAGNITUDE_ROTATION                 System.Single
+  static 0x0     instance                                 PlayerFpParent
+         0x18    fpCamera                                 UnityEngine.Camera
+         0x20    fpCameraRoot                             UnityEngine.Transform
+         0x28    fpCameraParent                           UnityEngine.Transform
+         0x30    movementProbe                            UnityEngine.Transform
+         0x38    shoulderParent                           UnityEngine.Transform
+         0x40    weaponParent                             UnityEngine.Transform
+         0x48    fpsController                            UnityStandardAssets.Characters.FirstPerson.FirstPersonController
+         0x50    smoothPlayerMovement                     SmoothPlayerMovement
+         0x58    actor                                    Actor
+         0x80    shoulderParentOrigin                     UnityEngine.Vector3
+         0x60    positionSpring                           Spring
+         0x68    rotationSpring                           Spring
+         0x8C    lastPosition                             UnityEngine.Vector3
+         0x98    lastRotation                             UnityEngine.Vector3
+         0xA4    weaponParentOrigin                       UnityEngine.Vector3
+         0xB0    kickEuler                                UnityEngine.Vector3
+         0xBC    fpKickAction                             TimedAction
+         0xC8    weaponSnapAction                         TimedAction
+         0xD4    weaponRattleAction                       TimedAction
+         0xE0    weaponSnapMagnitude                      System.Single
+         0xE4    weaponSnapFrequency                      System.Single
+         0xE8    weaponRattleMagnitude                    System.Single
+         0xEC    weaponRattleFrequency                    System.Single
+         0x70    smoothInputFilter                        MeanFilterVector3
+         0xF0    lean                                     System.Single
+         0xF4    fovRatio                                 System.Single
+         0xF8    fovSpeed                                 System.Single
+         0xFC    aiming                                   System.Boolean
+         0xFD    screenshake                              System.Boolean
+         0x78    screenshakeCoroutine                     UnityEngine.Coroutine
+         0x100   verticalFov                              System.Single
+         0x104   normalFov                                System.Single
+         0x108   zoomFov                                  System.Single
+         0x10C   walkOffsetMagnitude                      System.Single
+         0x110   proneCrawlAmount                         System.Single
+         0x114   extraPitch                               System.Single
+         0x118   proneCrawlAction                         TimedAction
+         0x124   leanLocalOffset                          UnityEngine.Vector3
+  -- inherited from MonoBehaviour
+  -- inherited from Behaviour
+  -- inherited from Component
+  -- inherited from Object
+         0x10    m_CachedPtr                              System.IntPtr
+  static 0x0     OffsetOfInstanceIDInCPlusPlusObject      System.Int32
+  static 0x0     objectIsNullMessage                      System.String
+  static 0x0     cloneDestroyedMessage                    System.String
+  -- inherited from Object
+
+class Weapon
+  static 0x0     FINE_AIM_FOV                             System.Single
+  static 0x0     AIM_AMOUNT_SPEED                         System.Single
+  static 0x0     LAYER_THIRD_PERSON                       System.Int32
+  static 0x0     LAYER_FIRST_PERSON                       System.Int32
+  static 0x0     HIGHEST_AUDIO_PRIORITY                   System.Int32
+  static 0x0     RANDOM_PARAMETER_HASH                    System.Int32
+  static 0x4     CHARGING_PARAMETER_HASH                  System.Int32
+  static 0x8     OVERHEAT_PARAMETER_HASH                  System.Int32
+  static 0xC     SIGHT_MODE_PARAMETER_HASH                System.Int32
+  static 0x10    SMOOTH_SIGHT_MODE_PARAMETER_HASH         System.Int32
+  static 0x14    FIRE_PARAMETER_HASH                      System.Int32
+  static 0x18    AIM_PARAMETER_HASH                       System.Int32
+  static 0x1C    RELOAD_PARAMETER_HASH                    System.Int32
+  static 0x20    RELOADING_PARAMETER_HASH                 System.Int32
+  static 0x24    RELOAD_MOTION_PARAMETER_HASH             System.Int32
+  static 0x28    NO_AMMO_PARAMETER_HASH                   System.Int32
+  static 0x2C    NO_AMMO_BLEND_PARAMETER_HASH             System.Int32
+  static 0x30    LOADED_AMMO_PARAMETER_HASH               System.Int32
+  static 0x34    UNHOLSTER_PARAMETER_HASH                 System.Int32
+  static 0x38    TUCK_PARAMETER_HASH                      System.Int32
+  static 0x3C    MUZZLE_PARAMETER_HASH                    System.Int32
+  static 0x40    ALT_WEAPON_PARAMETER_HASH                System.Int32
+  static 0x44    WALK_PHASE_PARAMETER_HASH                System.Int32
+  static 0x48    WANTS_TO_AIM_PARAMETER_HASH              System.Int32
+         0x18    userAI                                   AiActorController
+         0x20    killCredit                               Actor
+         0x28    _user                                    Actor
+         0x30    thirdPersonTransform                     UnityEngine.Transform
+         0x108   thirdPersonOffset                        UnityEngine.Vector3
+         0x114   thirdPersonRotation                      UnityEngine.Vector3
+         0x120   thirdPersonScale                         System.Single
+         0x38    cullInThirdPerson                        UnityEngine.GameObject[]
+         0x40    configuration                            Weapon.Configuration
+         0x48    reverbAudio                              UnityEngine.AudioSource
+         0x50    reloadAudio                              UnityEngine.AudioSource
+         0x58    changeFireModeAudio                      UnityEngine.AudioSource
+         0x60    unholsterAudio                           UnityEngine.AudioSource
+         0x124   reflectionSound                          Weapon.ReflectionSound
+         0x128   reflectionVolume                         System.Single
+         0x68    playerFireSound                          SoundBank
+         0x12C   fireSoundDelay                           System.Single
+         0x130   audioMode                                Weapon.AudioMode
+         0x70    fireClips                                UnityEngine.AudioClip[]
+         0x134   hasAnyAttachedColliders                  System.Boolean
+         0x138   walkBobMultiplier                        System.Single
+         0x13C   sprintBobMultiplier                      System.Single
+         0x140   proneBobMultiplier                       System.Single
+         0x144   lastPlayedFireClip                       System.Int32
+         0x78    uiSprite                                 UnityEngine.Sprite
+         0x148   keepScriptsOnThirdPersonImposter         System.Boolean
+         0x14C   ammo                                     System.Int32
+         0x150   reloading                                System.Boolean
+         0x154   lastFiredTimestamp                       System.Single
+         0x158   holdingFire                              System.Boolean
+         0x159   unholstered                              System.Boolean
+         0x15A   switchedFromSubWeapon                    System.Boolean
+         0x80    audio                                    UnityEngine.AudioSource
+         0x15C   weaponVolume                             System.Single
+         0x160   stopFireLoop                             TimedAction
+         0x16C   projectileSpeed                          System.Single
+         0x170   projectileGravity                        UnityEngine.Vector3
+         0x17C   projectileArmorRating                    Vehicle.ArmorRating
+         0x88    animator                                 UnityEngine.Animator
+         0x180   slot                                     System.Int32
+         0x184   aiming                                   System.Boolean
+         0x90    targetTracker                            TargetTracker
+         0x98    weaponEntry                              WeaponManager.WeaponEntry
+         0x188   teammateDangerRange                      System.Single
+         0xA0    renderTextureCamera                      UnityEngine.Camera
+         0x18C   fireLoopPlaying                          System.Boolean
+         0xA8    arms                                     UnityEngine.SkinnedMeshRenderer
+         0x18D   allowArmMeshReplacement                  System.Boolean
+         0x18E   isLocked                                 System.Boolean
+         0xB0    parentWeapon                             Weapon
+         0x18F   useParentWeaponSightModes                System.Boolean
+         0xB8    renderers                                System.Collections.Generic.List<UnityEngine.Renderer>
+         0xC0    nonScopeRenderers                        System.Collections.Generic.List<UnityEngine.Renderer>
+         0x190   isWireGuided                             System.Boolean
+         0x191   isBomb                                   System.Boolean
+         0x192   isHidden                                 System.Boolean
+         0x194   followupSpreadStayAction                 TimedAction
+         0x1A0   followupSpreadMagnitude                  System.Single
+         0x1A4   followupSpreadDissipateRate              System.Single
+         0x1A8   smoothNoisePhase                         System.Single
+         0x1AC   aimAmount                                System.Single
+         0x1B0   showScopeObject                          System.Boolean
+         0xC8    displayName                              System.String
+         0x1B1   isOverheating                            System.Boolean
+         0x1B4   heat                                     System.Single
+         0x1B8   heatStayAction                           TimedAction
+         0x1C4   chargeAction                             TimedAction
+         0x1D0   justStartedReloadAction                  TimedAction
+         0x1DC   currentReloadMotion                      System.Int32
+         0x1E0   notifyAnimatorAmmo                       System.Boolean
+         0x1E1   notifyAnimatorNoAmmoBlend                System.Boolean
+         0x1E2   notifyAnimatorRandom                     System.Boolean
+         0x1E3   notifyAnimatorCharge                     System.Boolean
+         0x1E4   notifySmoothSightMode                    System.Boolean
+         0x1E5   notifyAnimatorWalkPhase                  System.Boolean
+         0x1E6   notifyAnimatorWantsToAim                 System.Boolean
+         0x1E7   fireTriggerSet                           System.Boolean
+         0x1E8   smoothSightMode                          System.Single
+         0x1EC   hasAlternateSightModes                   System.Boolean
+         0xD0    muzzleFlash                              System.Collections.Generic.Dictionary<UnityEngine.Transform,UnityEngine.ParticleSystem>
+         0xD8    alternativeWeapons                       System.Collections.Generic.List<Weapon>
+         0xE0    thirdPersonImposter                      UnityEngine.GameObject
+         0x1ED   cachedHasAnyAmmo                         System.Boolean
+         0x1EE   hasFiredSingleRoundThisTrigger           System.Boolean
+         0x1F0   activeSubWeaponIndex                     System.Int32
+         0x1F4   activeSightModeIndex                     System.Int32
+         0x1F8   spareAmmo                                System.Int32
+         0xE8    standardReload                           UnityEngine.Coroutine
+         0x1FC   standardReloadAction                     TimedAction
+         0xF0    onFire                                   UnityEngine.Events.UnityEvent
+         0xF8    onFireScriptable                         Lua.ScriptEvent
+         0x100   onSpawnProjectiles                       Weapon.OnSpawnProjectilesEvent
+         0x208   allowProne                               System.Boolean
+         0x209   currentMuzzleIndex                       System.Byte
+         0x20A   animatorReportedMuzzleIndex              System.Byte
+  -- inherited from MonoBehaviour
+  -- inherited from Behaviour
+  -- inherited from Component
+  -- inherited from Object
+         0x10    m_CachedPtr                              System.IntPtr
+  static 0x0     OffsetOfInstanceIDInCPlusPlusObject      System.Int32
+  static 0x0     objectIsNullMessage                      System.String
+  static 0x0     cloneDestroyedMessage                    System.String
+  -- inherited from Object
+
+class Configuration
+         0x70    auto                                     System.Boolean
+         0x74    ammo                                     System.Int32
+         0x78    spareAmmo                                System.Int32
+         0x7C    resupplyNumber                           System.Int32
+         0x80    reloadTime                               System.Single
+         0x84    cooldown                                 System.Single
+         0x88    unholsterTime                            System.Single
+         0x8C    unholsterIsReload                        System.Boolean
+         0x90    changeFireModeTime                       System.Single
+         0x94    changeFireModeIsReload                   System.Boolean
+         0x98    aimFov                                   System.Single
+         0x9C    alwaysUseFineAim                         System.Boolean
+         0x9D    forceSniperAimSensitivity                System.Boolean
+         0xA0    aimSensitivityMultiplier                 System.Single
+         0xA4    autoReloadDelay                          System.Single
+         0xA8    canBeAimedWhileReloading                 System.Boolean
+         0xA9    forceAutoReload                          System.Boolean
+         0xAA    loud                                     System.Boolean
+         0xAB    forceWorldAudioOutput                    System.Boolean
+         0xAC    lowAmmoFeedback                          Weapon.LowAmmoFeedback
+         0xB0    outOfAmmoVolume                          System.Single
+         0xB4    outOfAmmoExtraPitch                      System.Single
+         0x10    muzzles                                  UnityEngine.Transform[]
+         0x18    optionalThirdPersonMuzzles               UnityEngine.Transform[]
+         0x20    casingParticles                          UnityEngine.ParticleSystem[]
+         0xB8    fireFromAllMuzzles                       System.Boolean
+         0xBC    projectilesPerShot                       System.Int32
+         0x28    projectilePrefab                         UnityEngine.GameObject
+         0x30    scopeAimObject                           UnityEngine.GameObject
+         0xC0    kickback                                 System.Single
+         0xC4    randomKick                               System.Single
+         0xC8    spread                                   System.Single
+         0xCC    followupSpreadGain                       System.Single
+         0xD0    followupMaxSpreadHip                     System.Single
+         0xD4    followupMaxSpreadAim                     System.Single
+         0xD8    followupSpreadStayTime                   System.Single
+         0xDC    followupSpreadDissipateTime              System.Single
+         0xE0    snapMagnitude                            System.Single
+         0xE4    snapDuration                             System.Single
+         0xE8    snapFrequency                            System.Single
+         0xEC    rattleMagnitude                          System.Single
+         0xF0    rattleDuration                           System.Single
+         0xF4    rattleFrequency                          System.Single
+         0xF8    kickbackProneMultiplier                  System.Single
+         0xFC    spreadProneMultiplier                    System.Single
+         0x100   followupSpreadProneMultiplier            System.Single
+         0x104   snapProneMultiplier                      System.Single
+         0x108   aiAllowedAimSpread                       System.Single
+         0x10C   aiAimSwing                               System.Single
+         0x110   effInfantry                              Weapon.Effectiveness
+         0x114   effInfantryGroup                         Weapon.Effectiveness
+         0x118   effUnarmored                             Weapon.Effectiveness
+         0x11C   effArmored                               Weapon.Effectiveness
+         0x120   effAir                                   Weapon.Effectiveness
+         0x124   effAirFastMover                          Weapon.Effectiveness
+         0x128   diffInfantry                             Weapon.Difficulty
+         0x12C   diffInfantryGroup                        Weapon.Difficulty
+         0x130   diffGroundVehicles                       Weapon.Difficulty
+         0x134   diffAir                                  Weapon.Difficulty
+         0x138   diffAirFastMover                         Weapon.Difficulty
+         0x13C   effectiveRange                           System.Single
+         0x140   haltStrategy                             Weapon.HaltStrategy
+         0x144   pose                                     System.Int32
+         0x148   applyHeat                                System.Boolean
+         0x38    heatMaterial                             MaterialTarget
+         0x14C   heatGainPerShot                          System.Single
+         0x150   heatDrainRate                            System.Single
+         0x154   heatColor                                UnityEngine.Color
+         0x40    heatColorGain                            UnityEngine.AnimationCurve
+         0x48    overheatParticles                        UnityEngine.ParticleSystem
+         0x50    overheatSound                            UnityEngine.AudioSource
+         0x164   useChargeTime                            System.Boolean
+         0x168   chargeTime                               System.Single
+         0x58    chargeSound                              UnityEngine.AudioSource
+         0x16C   dropAmmoWhenReloading                    System.Boolean
+         0x170   maxRemainingAmmoAfterDrop                System.Int32
+         0x174   useMaxAmmoPerReload                      System.Boolean
+         0x178   maxAmmoPerReload                         System.Int32
+         0x17C   advancedReload                           System.Boolean
+         0x60    allowedReloads                           System.Int32[]
+         0x68    sightModes                               Weapon.SightMode[]
+  -- inherited from Object
+
+class ActiveRaggy
+  static 0x0     DEFAULT_DRIVE_SPRING                     System.Single
+  static 0x0     DEFAULT_DRIVE_DRAG                       System.Single
+  static 0x0     MAXIMUM_DRIVE_FORCE                      System.Single
+  static 0x0     MAX_PROJECTION_DISTANCE                  System.Single
+  static 0x0     MAX_ANGULAR_VELOCITY                     System.Single
+  static 0x0     MAX_DEPENETRATION_VELOCITY               System.Single
+  static 0x0     SLEEP_THRESHOLD                          System.Single
+  static 0x0     HALFPOINT                                System.Single
+         0x18    animatedObject                           UnityEngine.GameObject
+         0x20    ragdollObject                            UnityEngine.GameObject
+         0xA8    interpolateDuration                      System.Single
+         0xAC    autoDisableColliders                     System.Boolean
+         0xAD    controlRenderers                         System.Boolean
+         0x28    configuration                            ActiveRaggy.Configuration
+         0x30    animator                                 UnityEngine.Animator
+         0x38    animatedRenderers                        UnityEngine.Renderer[]
+         0x40    joints                                   UnityEngine.ConfigurableJoint[]
+         0x48    rigidbodies                              UnityEngine.Rigidbody[]
+         0x50    ragdollTransforms                        System.Collections.Generic.List<UnityEngine.Transform>
+         0x58    animatedTransforms                       System.Collections.Generic.List<UnityEngine.Transform>
+         0x60    animatedColliders                        UnityEngine.Collider[]
+         0x68    OnStartRagdoll                           ActiveRaggy.OnStatechange
+         0x70    OnEndRagdoll                             ActiveRaggy.OnStatechange
+         0x78    jointTargets                             System.Collections.Generic.Dictionary<UnityEngine.ConfigurableJoint,UnityEngine.Transform>
+         0x80    r2aTransforms                            System.Collections.Generic.Dictionary<UnityEngine.Transform,UnityEngine.Transform>
+         0x88    a2rTransforms                            System.Collections.Generic.Dictionary<UnityEngine.Transform,UnityEngine.Transform>
+         0x90    initialRotations                         System.Collections.Generic.Dictionary<UnityEngine.ConfigurableJoint,UnityEngine.Quaternion>
+         0x98    interpolateSourcePosition                System.Collections.Generic.Dictionary<UnityEngine.Transform,UnityEngine.Vector3>
+         0xA0    interpolateSourceRotation                System.Collections.Generic.Dictionary<UnityEngine.Transform,UnityEngine.Quaternion>
+         0xB0    state                                    ActiveRaggy.State
+         0xB4    jointDrive                               UnityEngine.JointDrive
+         0xC0    interpolateStartTime                     System.Single
+         0xC4    hasControl                               System.Boolean
+  static 0x0     CONTINUOUS_COLLISION_SPEED_THRESHOLD     System.Single
+  static 0x0     CONTINUOUS_COLLISION_SPEED_THRESHOLD_SQR System.Single
+         0xC5    useContinuousCollisions                  System.Boolean
+  -- inherited from MonoBehaviour
+  -- inherited from Behaviour
+  -- inherited from Component
+  -- inherited from Object
+         0x10    m_CachedPtr                              System.IntPtr
+  static 0x0     OffsetOfInstanceIDInCPlusPlusObject      System.Int32
+  static 0x0     objectIsNullMessage                      System.String
+  static 0x0     cloneDestroyedMessage                    System.String
+  -- inherited from Object
+
+class Spring
+         0x10    spring                                   System.Single
+         0x14    drag                                     System.Single
+         0x18    position                                 UnityEngine.Vector3
+         0x24    velocity                                 UnityEngine.Vector3
+         0x30    min                                      UnityEngine.Vector3
+         0x3C    max                                      UnityEngine.Vector3
+         0x48    iterations                               System.Int32
+  -- inherited from Object
+

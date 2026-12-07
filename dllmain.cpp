@@ -8,6 +8,7 @@
 #include "gamestate.h"
 #include "mono.h"
 #include "game.h"
+#include "tick.h"
 #include <string>
 
 GameState gameState;
@@ -60,14 +61,14 @@ namespace
         return pressed && GameIsForeground();
     }
 
-    // The field dump goes next to the DLL (x64\Release, which git ignores).
-    std::wstring DumpPath()
+    // Output files (log, field dump) go next to the DLL (x64\Release, which git ignores).
+    std::wstring ModuleDirFile(const wchar_t* fileName)
     {
         wchar_t path[MAX_PATH]{};
         GetModuleFileNameW(g_module, path, MAX_PATH);
         std::wstring dir(path);
         dir.erase(dir.find_last_of(L"\\/") + 1);
-        return dir + L"mono_dump.txt";
+        return dir + fileName;
     }
 
     // Phase 2: look up the game's classes through Mono. The thread is attached only for the
@@ -81,7 +82,7 @@ namespace
         if (!scope)
             return;
 
-        game::ResolveSchema(DumpPath().c_str());
+        game::ResolveSchema(ModuleDirFile(L"mono_dump.txt").c_str());
     }
 
     // D7: restore values, unhook, wait until no thread is inside our code, then free.
@@ -90,8 +91,15 @@ namespace
     {
         logger::Info("unloading...");
 
-        // TODO(Phase 3): run RestoreAll on the main-thread tick instead, so writes stay on Unity's thread.
-        restore::RestoreAll();
+        // Restore on Unity's main thread (D5). The tick only runs while the player is spawned, so if
+        // none comes along (dead, menu), restore from here instead: nothing else is writing then.
+        if (tick::RunOnMainThreadAndWait([] { restore::RestoreAll(); }, config::kMainThreadWaitMs))
+            logger::Info("restored on the main thread");
+        else
+        {
+            logger::Info("no main-thread tick; restoring from the control thread");
+            restore::RestoreAll();
+        }
 
         render::RestoreWndProc();
         hooks::DisableAll();
@@ -112,7 +120,7 @@ namespace
 
     DWORD WINAPI MainThread(LPVOID)
     {
-        logger::Init();
+        logger::Init(ModuleDirFile(L"trainer.log").c_str());
         logger::Info("RavenField Internal %s attached (pid %lu, module %p)",
                      config::kVersion, GetCurrentProcessId(), g_module);
 
@@ -133,6 +141,11 @@ namespace
         }
         else
         {
+            // The menu still works without the tick, so a missing LateUpdate isn't fatal.
+            // It's enabled separately so a failure here can't undo the render hooks.
+            if (tick::InstallHook(game::PlayerFpParentLateUpdate()))
+                hooks::EnableAll();
+
             logger::Info("hooks enabled. INSERT = menu, END = unload");
 
             bool menuWasDown = false;

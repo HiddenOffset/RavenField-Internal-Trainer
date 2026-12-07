@@ -10,6 +10,7 @@ namespace mono
     using Class = void;
     using Field = void;
     using Image = void;
+    using Method = void;
 
     // Resolves the exports. Returns false if Mono isn't loaded or something is missing.
     bool Init();
@@ -52,6 +53,13 @@ namespace mono
 
     // Start of the class's static field storage in the root domain.
     void* StaticData(Class* klass);
+
+    // Method declared on the class with this name and parameter count, or nullptr.
+    Method* FindMethod(Class* klass, const char* name, int paramCount);
+
+    // Native code address of the method (JIT-compiles it if the game hasn't run it yet).
+    // Needs an attached thread.
+    void* CompileMethod(Method* method);
 
     // Writes every field of the class and its parents (name, offset, type, static).
     void DumpClass(Class* klass, FILE* out);

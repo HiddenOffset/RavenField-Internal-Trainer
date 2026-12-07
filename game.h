@@ -21,6 +21,21 @@ namespace game
 
     const SchemaStatus& Status();
 
+    // Field offsets resolved by name (D4). `ok` is false if any of them is missing,
+    // in which case nothing may read through them.
+    struct Offsets
+    {
+        bool     ok = false;
+        uint32_t fpParentActor = 0;   // PlayerFpParent.actor
+        uint32_t actorHealth = 0;     // Actor.health
+        uint32_t actorMaxHealth = 0;  // Actor.maxHealth
+        uint32_t actorDead = 0;       // Actor.dead
+    };
+    const Offsets& Fields();
+
+    // Native code of PlayerFpParent.LateUpdate, the main-thread tick hook target (Phase 3).
+    void* PlayerFpParentLateUpdate();
+
     // ActorManager.instance, read fresh each call (null on the main menu / between matches).
     // Plain guarded memory read: safe from any thread.
     uintptr_t ActorManagerInstance();

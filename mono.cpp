@@ -26,6 +26,8 @@ namespace
     using field_get_type_t         = void*  (*)(void* field);
     using type_get_name_t          = char*  (*)(void* type);
     using free_t                   = void   (*)(void* ptr);
+    using class_get_method_from_name_t = void* (*)(void* klass, const char* name, int paramCount);
+    using compile_method_t         = void*  (*)(void* method);
 
     struct Api
     {
@@ -47,6 +49,8 @@ namespace
         field_get_type_t         field_get_type = nullptr;
         type_get_name_t          type_get_name = nullptr;
         free_t                   free = nullptr;
+        class_get_method_from_name_t class_get_method_from_name = nullptr;
+        compile_method_t         compile_method = nullptr;
     };
 
     Api g_api;
@@ -105,6 +109,8 @@ namespace mono
         ok &= Resolve(module, "mono_field_get_type", g_api.field_get_type);
         ok &= Resolve(module, "mono_type_get_name", g_api.type_get_name);
         ok &= Resolve(module, "mono_free", g_api.free);
+        ok &= Resolve(module, "mono_class_get_method_from_name", g_api.class_get_method_from_name);
+        ok &= Resolve(module, "mono_compile_method", g_api.compile_method);
 
         g_ready = ok;
         if (ok)
@@ -200,6 +206,16 @@ namespace mono
         if (!g_ready || !klass) return nullptr;
         void* vtable = g_api.class_vtable(g_api.get_root_domain(), klass);
         return vtable ? g_api.vtable_get_static_field_data(vtable) : nullptr;
+    }
+
+    Method* FindMethod(Class* klass, const char* name, int paramCount)
+    {
+        return (g_ready && klass) ? g_api.class_get_method_from_name(klass, name, paramCount) : nullptr;
+    }
+
+    void* CompileMethod(Method* method)
+    {
+        return (g_ready && method) ? g_api.compile_method(method) : nullptr;
     }
 
     void DumpClass(Class* klass, FILE* out)

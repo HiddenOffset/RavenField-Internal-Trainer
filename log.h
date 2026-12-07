@@ -4,7 +4,8 @@
 // Safe to call Info/Warn/Error from any thread.
 namespace logger
 {
-    void Init();
+    // Also mirrors every line into `logFilePath` (overwritten each inject) if given.
+    void Init(const wchar_t* logFilePath);
     void Shutdown();
 
     void Info(const char* fmt, ...);

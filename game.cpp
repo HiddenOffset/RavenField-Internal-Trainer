@@ -92,6 +92,49 @@ namespace
     mono::Class*     g_classes[kClassCount]{};
     game::SchemaStatus g_status;
 
+    game::Offsets g_offsets;
+    void* g_lateUpdate = nullptr;
+
+    bool ResolveOffset(ClassId cls, const char* name, uint32_t& out)
+    {
+        mono::Field* field = mono::FindField(g_classes[cls], name);
+        if (!field || mono::FieldIsStatic(field))
+        {
+            logger::Error("field %s.%s not found", kClassNames[cls], name);
+            return false;
+        }
+        out = mono::FieldOffset(field);
+        return true;
+    }
+
+    void ResolveOffsets()
+    {
+        game::Offsets o;
+        bool ok = true;
+        ok &= ResolveOffset(kPlayerFpParent, "actor", o.fpParentActor);
+        ok &= ResolveOffset(kActor, "health", o.actorHealth);
+        ok &= ResolveOffset(kActor, "maxHealth", o.actorMaxHealth);
+        ok &= ResolveOffset(kActor, "dead", o.actorDead);
+        o.ok = ok;
+        g_offsets = o;
+        logger::Info("field offsets by name: %s", ok ? "all resolved" : "MISSING (see above)");
+    }
+
+    void ResolveLateUpdate()
+    {
+        mono::Method* method = mono::FindMethod(g_classes[kPlayerFpParent], "LateUpdate", 0);
+        if (!method)
+        {
+            logger::Error("PlayerFpParent.LateUpdate not found");
+            return;
+        }
+        g_lateUpdate = mono::CompileMethod(method);
+        if (g_lateUpdate)
+            logger::Info("PlayerFpParent.LateUpdate code at %p", g_lateUpdate);
+        else
+            logger::Error("PlayerFpParent.LateUpdate failed to compile");
+    }
+
     // ActorManager.instance lives at staticData + instanceOffset.
     uintptr_t g_actorManagerStatics = 0;
     uint32_t  g_instanceOffset = 0;
@@ -182,9 +225,17 @@ namespace game
 
         if (g_classes[kActorManager])
             ResolveActorManagerInstance();
+
+        if (g_classes[kPlayerFpParent] && g_classes[kActor])
+        {
+            ResolveOffsets();
+            ResolveLateUpdate();
+        }
     }
 
     const SchemaStatus& Status() { return g_status; }
+    const Offsets& Fields() { return g_offsets; }
+    void* PlayerFpParentLateUpdate() { return g_lateUpdate; }
 
     uintptr_t ActorManagerInstance()
     {
