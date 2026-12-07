@@ -125,6 +125,7 @@
     <ClInclude Include="gamestate.h" />
     <ClInclude Include="gui.h" />
     <ClInclude Include="hooks.h" />
+    <ClInclude Include="jit.h" />
     <ClInclude Include="log.h" />
     <ClInclude Include="mem.h" />
     <ClInclude Include="pch.h" />
@@ -157,6 +158,7 @@
     <ClCompile Include="mono.cpp" />
     <ClCompile Include="gui.cpp" />
     <ClCompile Include="hooks.cpp" />
+    <ClCompile Include="jit.cpp" />
     <ClCompile Include="log.cpp" />
     <ClCompile Include="mem.cpp" />
     <ClCompile Include="render.cpp" />

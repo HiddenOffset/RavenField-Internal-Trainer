@@ -1,5 +1,6 @@
 #pragma once
 #include <cstdint>
+#include "jit.h"
 
 // Ravenfield's managed classes, looked up through Mono (Phase 2).
 namespace game
@@ -29,7 +30,11 @@ namespace game
 
         uint32_t actorManagerPlayer = 0;     // ActorManager.player
         uint32_t actorManagerActors = 0;     // ActorManager.actors (List<Actor>)
+        uint32_t actorManagerCanSee = 0;     // ActorManager.actorsCanSeeEachOther (bool[,])
         uint32_t fpParentActor = 0;          // PlayerFpParent.actor
+        uint32_t fpParentRotationSpring = 0; // PlayerFpParent.rotationSpring (Spring)
+        uint32_t springMin = 0;              // Spring.min (Vector3)
+        uint32_t springMax = 0;              // Spring.max (Vector3)
 
         uint32_t actorHealth = 0;            // Actor.health
         uint32_t actorMaxHealth = 0;         // Actor.maxHealth
@@ -43,6 +48,7 @@ namespace game
         uint32_t actorController = 0;        // Actor.controller
         uint32_t actorWeapons = 0;           // Actor.weapons (Weapon[])
         uint32_t actorTeam = 0;              // Actor.team (from Hurtable)
+        uint32_t actorTeamActorIndex = 0;    // Actor.teamActorIndex (row/column in the visibility table)
         uint32_t actorAnimatedBones = 0;     // Actor.animatedBones (Transform[])
         uint32_t actorRagdollBones = 0;      // Actor.ragdollBones (Transform[])
         uint32_t actorRagdoll = 0;           // Actor.ragdoll (ActiveRaggy)
@@ -64,6 +70,7 @@ namespace game
         uint32_t configSnapMagnitude = 0;    // Weapon.Configuration.snapMagnitude
         uint32_t configRattleMagnitude = 0;  // Weapon.Configuration.rattleMagnitude
 
+        uint32_t fpsFpParent = 0;            // FpsActorController.fpParent
         uint32_t fpsUnlockCursor = 0;        // FpsActorController.unlockCursorRavenscriptOverride
         uint32_t fpsAllowMouseLook = 0;      // FpsActorController.allowMouseLookRavenscriptOverride
     };
@@ -84,11 +91,29 @@ namespace game
     };
     const UnityMethods& Unity();
 
+    // Float literals patched inside the game's compiled code (signatures from the external trainer).
+    // Located at startup; Apply/Revert only from the main thread or during unload.
+    struct CodePatches
+    {
+        // FpsActorController.ReceivedDamage: the two 5.0f thresholds that trigger the camera kick
+        // and screen shake. Raised to FLT_MAX for No damage flinch. Both or neither.
+        jit::LiteralPatch flinchBalance;
+        jit::LiteralPatch flinchDamage;
+        bool flinchFound = false;
+
+        // PlayerFpParent.LateUpdate: the 0.1f hip-fire extraPitch target. Set to 0 for centered aim.
+        jit::LiteralPatch hipPitch;
+        bool hipPitchFound = false;
+    };
+    CodePatches& Patches();
+
     // Mono runtime layouts (stable for this Mono build).
     constexpr uint32_t kListItems = 0x10;       // List<T>._items (T[])
     constexpr uint32_t kListSize = 0x18;        // List<T>._size
     constexpr uint32_t kArrayLength = 0x18;     // T[] length
     constexpr uint32_t kArrayData = 0x20;       // T[] first element
+    constexpr uint32_t k2dArrayBounds = 0x10;   // T[,] -> bounds (dim0 length +0x0, dim1 length +0x8)
+    constexpr uint32_t k2dArrayData = 0x20;     // T[,] first element, row-major
 
     // ActorManager.instance, read fresh each call (null on the main menu / between matches).
     // Plain guarded memory read: safe from any thread.

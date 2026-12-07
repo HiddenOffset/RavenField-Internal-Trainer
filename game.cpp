@@ -113,7 +113,11 @@ namespace
         bool ok = true;
         ok &= ResolveOffset(kActorManager, "player", o.actorManagerPlayer);
         ok &= ResolveOffset(kActorManager, "actors", o.actorManagerActors);
+        ok &= ResolveOffset(kActorManager, "actorsCanSeeEachOther", o.actorManagerCanSee);
         ok &= ResolveOffset(kPlayerFpParent, "actor", o.fpParentActor);
+        ok &= ResolveOffset(kPlayerFpParent, "rotationSpring", o.fpParentRotationSpring);
+        ok &= ResolveOffset(kSpring, "min", o.springMin);
+        ok &= ResolveOffset(kSpring, "max", o.springMax);
 
         ok &= ResolveOffset(kActor, "health", o.actorHealth);
         ok &= ResolveOffset(kActor, "maxHealth", o.actorMaxHealth);
@@ -127,6 +131,7 @@ namespace
         ok &= ResolveOffset(kActor, "controller", o.actorController);
         ok &= ResolveOffset(kActor, "weapons", o.actorWeapons);
         ok &= ResolveOffset(kActor, "team", o.actorTeam);
+        ok &= ResolveOffset(kActor, "teamActorIndex", o.actorTeamActorIndex);
         ok &= ResolveOffset(kActor, "animatedBones", o.actorAnimatedBones);
         ok &= ResolveOffset(kActor, "ragdollBones", o.actorRagdollBones);
         ok &= ResolveOffset(kActor, "ragdoll", o.actorRagdoll);
@@ -148,6 +153,7 @@ namespace
         ok &= ResolveOffset(kWeaponConfiguration, "snapMagnitude", o.configSnapMagnitude);
         ok &= ResolveOffset(kWeaponConfiguration, "rattleMagnitude", o.configRattleMagnitude);
 
+        ok &= ResolveOffset(kFpsActorController, "fpParent", o.fpsFpParent);
         ok &= ResolveOffset(kFpsActorController, "unlockCursorRavenscriptOverride", o.fpsUnlockCursor);
         ok &= ResolveOffset(kFpsActorController, "allowMouseLookRavenscriptOverride", o.fpsAllowMouseLook);
         o.ok = ok;
@@ -168,6 +174,105 @@ namespace
             logger::Info("PlayerFpParent.LateUpdate code at %p", g_lateUpdate);
         else
             logger::Error("PlayerFpParent.LateUpdate failed to compile");
+    }
+
+    game::CodePatches g_patches;
+
+    // Signatures validated by the external trainer on EA40 (its addresses.h).
+    namespace sig
+    {
+        // FpsActorController.ReceivedDamage:
+        //   movss xmm0,[rbp-150] (balanceDamage) / [rbp-148] (damage); cvtss2sd
+        //   movss xmm1,[rip+disp32]  <- 5.0f; cvtss2sd; comisd; jp; jae; mov rax,[rsi+40]
+        constexpr const char* kBalanceGate =
+            "F3 0F 10 85 B0 FE FF FF F3 0F 5A C0 F3 0F 10 0D ?? ?? ?? ?? "
+            "F3 0F 5A C9 66 0F 2F C8 0F 8A ?? ?? ?? ?? 0F 83 ?? ?? ?? ?? 48 8B 46 40";
+        constexpr const char* kDamageGate =
+            "F3 0F 10 85 B8 FE FF FF F3 0F 5A C0 F3 0F 10 0D ?? ?? ?? ?? "
+            "F3 0F 5A C9 66 0F 2F C8 0F 8A ?? ?? ?? ?? 0F 83 ?? ?? ?? ?? 48 8B 46 40";
+        constexpr uint32_t  kGateMovssOffset = 0x0C;
+        constexpr uintptr_t kDamageAfterBalance = 0xBB;
+
+        // PlayerFpParent.LateUpdate: extraPitch = MoveTowards(extraPitch, aiming ? 0 : 0.1f, dt)
+        constexpr const char* kExtraPitchTarget =
+            "F3 0F 10 86 14 01 00 00 F3 0F 5A C0 0F B6 86 FC 00 00 00 "
+            "48 89 B5 ?? ?? ?? ?? F2 0F 11 85 ?? ?? ?? ?? 85 C0 "
+            "0F 85 ?? ?? ?? ?? F2 0F 10 8D ?? ?? ?? ?? "
+            "F3 0F 10 05 ?? ?? ?? ?? F3 0F 5A C0";
+        constexpr uint32_t kPitchMovssOffset = 0x32;
+
+        // movss xmm,[rip+disp32]: disp32 at +4, 8 bytes long. Literal pool sits after the code.
+        constexpr uint32_t  kDisp32Offset = 0x04;
+        constexpr uint32_t  kMovssLength = 0x08;
+        constexpr uintptr_t kMaxLiteralDistance = 0x4000;
+
+        constexpr jit::Bytes4 kFive     = { 0x00, 0x00, 0xA0, 0x40 };   // 5.0f
+        constexpr jit::Bytes4 kFltMax   = { 0xFF, 0xFF, 0x7F, 0x7F };   // FLT_MAX
+        constexpr jit::Bytes4 kPointOne = { 0xCD, 0xCC, 0xCC, 0x3D };   // 0.1f
+        constexpr jit::Bytes4 kZero     = { 0x00, 0x00, 0x00, 0x00 };   // 0.0f
+    }
+
+    // Exactly one match of `pattern` inside the method, or 0.
+    uintptr_t FindOnce(uintptr_t start, size_t size, const char* pattern, const char* what)
+    {
+        const std::vector<uintptr_t> matches = jit::Find(start, size, jit::Parse(pattern));
+        if (matches.size() != 1)
+        {
+            logger::Error("%s: %zu signature matches (expected 1)", what, matches.size());
+            return 0;
+        }
+        return matches[0];
+    }
+
+    void LocateDamageFlinch()
+    {
+        // Compiling it now means the patch is ready before the first hit (the external had to wait).
+        mono::Method* method = mono::FindMethod(g_classes[kFpsActorController], "ReceivedDamage", -1);
+        uintptr_t start = 0;
+        size_t size = 0;
+        if (!mono::MethodCodeRange(mono::CompileMethod(method), start, size))
+        {
+            logger::Error("FpsActorController.ReceivedDamage not found/compiled; No damage flinch unavailable");
+            return;
+        }
+
+        const uintptr_t balance = FindOnce(start, size, sig::kBalanceGate, "damage flinch balance gate");
+        const uintptr_t damage = FindOnce(start, size, sig::kDamageGate, "damage flinch damage gate");
+        if (!balance || !damage || damage != balance + sig::kDamageAfterBalance)
+            return;
+
+        const auto literal = [](uintptr_t match) {
+            return jit::RipLiteral(match, sig::kGateMovssOffset, sig::kDisp32Offset, sig::kMovssLength,
+                                   sig::kMaxLiteralDistance);
+        };
+        g_patches.flinchFound = g_patches.flinchBalance.Init(literal(balance), sig::kFive, sig::kFltMax)
+                             && g_patches.flinchDamage.Init(literal(damage), sig::kFive, sig::kFltMax);
+
+        if (g_patches.flinchFound)
+            logger::Info("No damage flinch: thresholds found in ReceivedDamage");
+        else
+            logger::Error("No damage flinch: thresholds don't hold 5.0f; refusing to patch");
+    }
+
+    void LocateHipPitch(void* lateUpdate)
+    {
+        uintptr_t start = 0;
+        size_t size = 0;
+        if (!mono::MethodCodeRange(lateUpdate, start, size))
+        {
+            logger::Error("PlayerFpParent.LateUpdate code range unknown; centered aim unavailable");
+            return;
+        }
+
+        const uintptr_t match = FindOnce(start, size, sig::kExtraPitchTarget, "hip-fire pitch target");
+        const uintptr_t literal = match ? jit::RipLiteral(match, sig::kPitchMovssOffset, sig::kDisp32Offset,
+                                                          sig::kMovssLength, sig::kMaxLiteralDistance) : 0;
+        g_patches.hipPitchFound = g_patches.hipPitch.Init(literal, sig::kPointOne, sig::kZero);
+
+        if (g_patches.hipPitchFound)
+            logger::Info("Centered aim: hip-fire pitch target found in LateUpdate");
+        else if (match)
+            logger::Error("Centered aim: pitch literal doesn't hold 0.1f; refusing to patch");
     }
 
     game::UnityMethods g_unity;
@@ -286,6 +391,9 @@ namespace game
             ResolveOffsets();
             ResolveLateUpdate();
             ResolveUnityMethods();
+            LocateDamageFlinch();
+            if (g_lateUpdate)
+                LocateHipPitch(g_lateUpdate);
         }
     }
 
@@ -293,6 +401,7 @@ namespace game
     const Offsets& Fields() { return g_offsets; }
     void* PlayerFpParentLateUpdate() { return g_lateUpdate; }
     const UnityMethods& Unity() { return g_unity; }
+    CodePatches& Patches() { return g_patches; }
 
     uintptr_t PlayerActor()
     {

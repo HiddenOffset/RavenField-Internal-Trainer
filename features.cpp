@@ -98,6 +98,7 @@ namespace
 
     ObjectFloats<3> g_noBob;      // on Weapon: walk / sprint / prone bob
     ObjectFloats<4> g_noRecoil;   // on Weapon.Configuration: kickback / randomKick / snap / rattle
+    ObjectFloats<6> g_swayLimits; // on PlayerFpParent.rotationSpring: min.xyz / max.xyz
 
     Held<bool>  g_godMode;
     Held<bool>  g_ignorePlayer;
@@ -153,6 +154,49 @@ namespace
     {
         g_noBob.offsets = { f.weaponWalkBob, f.weaponSprintBob, f.weaponProneBob };
         g_noRecoil.offsets = { f.configKickback, f.configRandomKick, f.configSnapMagnitude, f.configRattleMagnitude };
+        g_swayLimits.offsets = { f.springMin, f.springMin + 4, f.springMin + 8,
+                                 f.springMax, f.springMax + 4, f.springMax + 8 };
+    }
+
+    // Centered aim, part of No weapon bob (as in the external's last version): the hip-fire pitch
+    // tilt literal in LateUpdate, and look sway pinned by zeroing the rotation spring's limits.
+    // Spring.Update clamps its position to these limits every update.
+    void ApplyCenteredAim(const game::Offsets& f, uintptr_t fpParent)
+    {
+        game::CodePatches& patches = game::Patches();
+        const uintptr_t spring = Read<uintptr_t>(fpParent + f.fpParentRotationSpring);
+
+        if (gameState.noBob)
+        {
+            if (patches.hipPitchFound)
+                patches.hipPitch.Apply();
+            g_swayLimits.Apply(spring, 0.0f);
+        }
+        else
+        {
+            patches.hipPitch.Revert();
+            if (!g_swayLimits.saved.empty())
+                g_swayLimits.Restore({ spring });
+        }
+    }
+
+    // No damage flinch: both ReceivedDamage thresholds, or neither.
+    void ApplyDamageFlinch()
+    {
+        game::CodePatches& patches = game::Patches();
+        if (gameState.noDamageFlinch && patches.flinchFound)
+        {
+            if (!patches.flinchBalance.Apply() || !patches.flinchDamage.Apply())
+            {
+                patches.flinchBalance.Revert();
+                patches.flinchDamage.Revert();
+            }
+        }
+        else
+        {
+            patches.flinchBalance.Revert();
+            patches.flinchDamage.Revert();
+        }
     }
 
     // No bob / no recoil: forced on the active weapon each frame, restored on all held weapons
@@ -251,6 +295,8 @@ namespace features
         ApplyNoFall(f, actor);
 
         SetPerWeaponOffsets(f);
+        ApplyDamageFlinch();
+        ApplyCenteredAim(f, reinterpret_cast<uintptr_t>(fpParent));
         if (!Read<bool>(actor + f.actorDead))
         {
             ApplyWeapon(f, actor);
@@ -284,5 +330,15 @@ namespace features
         const std::vector<uintptr_t> weapons = PlayerWeapons(f, actor);
         g_noBob.Restore(weapons);
         g_noRecoil.Restore(Configurations(f, weapons));
+
+        const uintptr_t fpParent = controller ? Read<uintptr_t>(controller + f.fpsFpParent) : 0;
+        const uintptr_t spring = fpParent ? Read<uintptr_t>(fpParent + f.fpParentRotationSpring) : 0;
+        g_swayLimits.Restore({ spring });
+
+        // Code patches don't depend on the player: always put the game's values back.
+        game::CodePatches& patches = game::Patches();
+        patches.flinchBalance.Revert();
+        patches.flinchDamage.Revert();
+        patches.hipPitch.Revert();
     }
 }

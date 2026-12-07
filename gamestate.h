@@ -12,6 +12,7 @@ struct GameState
     std::atomic<bool>  noFall{ false };         // Actor.balance / maxBalance
     std::atomic<bool>  ignorePlayer{ false };   // Actor.isIgnored
     std::atomic<float> speed{ 1.0f };           // Actor.speedMultiplier (1 = off)
+    std::atomic<bool>  noDamageFlinch{ false }; // ReceivedDamage shake/kick thresholds
 
     // Weapon
     std::atomic<bool> infiniteAmmo{ false };    // Weapon.ammo
@@ -19,10 +20,12 @@ struct GameState
     std::atomic<bool> noSpread{ false };        // Weapon.followupSpreadMagnitude
     std::atomic<bool> noOverheat{ false };      // Weapon.heat
     std::atomic<bool> noRecoil{ false };        // Weapon.Configuration kick values
-    std::atomic<bool> noBob{ false };           // Weapon walk/sprint/prone bob multipliers
+    std::atomic<bool> noBob{ false };           // bob multipliers + centered aim (pitch tilt, look sway)
 
-    // Visual
+    // Aim / visual
     std::atomic<bool> esp{ false };             // dot on enemy heads
+    std::atomic<bool> visibleOnly{ false };     // game's line-of-sight table: green/red, aim skips hidden
+    std::atomic<bool> aimAssist{ false };       // pulls toward the nearest head while Left Alt is held
 };
 
 extern GameState gameState;

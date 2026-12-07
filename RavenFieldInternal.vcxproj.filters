@@ -38,6 +38,7 @@
     <ClInclude Include="mono.h"><Filter>Game</Filter></ClInclude>
     <ClInclude Include="gamestate.h"><Filter>Core</Filter></ClInclude>
     <ClInclude Include="hooks.h"><Filter>Core</Filter></ClInclude>
+    <ClInclude Include="jit.h"><Filter>Game</Filter></ClInclude>
     <ClInclude Include="log.h"><Filter>Core</Filter></ClInclude>
     <ClInclude Include="restore.h"><Filter>Core</Filter></ClInclude>
     <ClInclude Include="tick.h"><Filter>Game</Filter></ClInclude>
@@ -70,6 +71,7 @@
     <ClCompile Include="game.cpp"><Filter>Game</Filter></ClCompile>
     <ClCompile Include="mono.cpp"><Filter>Game</Filter></ClCompile>
     <ClCompile Include="hooks.cpp"><Filter>Core</Filter></ClCompile>
+    <ClCompile Include="jit.cpp"><Filter>Game</Filter></ClCompile>
     <ClCompile Include="log.cpp"><Filter>Core</Filter></ClCompile>
     <ClCompile Include="restore.cpp"><Filter>Core</Filter></ClCompile>
     <ClCompile Include="tick.cpp"><Filter>Game</Filter></ClCompile>

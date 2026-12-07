@@ -54,6 +54,9 @@ namespace settings
         gameState.noRecoil        = ReadBool(L"noRecoil");
         gameState.noBob           = ReadBool(L"noBob");
         gameState.esp             = ReadBool(L"esp");
+        gameState.noDamageFlinch  = ReadBool(L"noDamageFlinch");
+        gameState.visibleOnly     = ReadBool(L"visibleOnly");
+        gameState.aimAssist       = ReadBool(L"aimAssist");
 
         float speed = ReadFloat(L"speed", 1.0f);
         if (speed < 1.0f || speed > 10.0f) speed = 1.0f;
@@ -76,6 +79,9 @@ namespace settings
         WriteBool(L"noRecoil", gameState.noRecoil);
         WriteBool(L"noBob", gameState.noBob);
         WriteBool(L"esp", gameState.esp);
+        WriteBool(L"noDamageFlinch", gameState.noDamageFlinch);
+        WriteBool(L"visibleOnly", gameState.visibleOnly);
+        WriteBool(L"aimAssist", gameState.aimAssist);
         WriteFloat(L"speed", gameState.speed);
     }
 }

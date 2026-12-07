@@ -61,6 +61,9 @@ namespace mono
     // Needs an attached thread.
     void* CompileMethod(Method* method);
 
+    // Start and size of the JIT-compiled code containing `code` (from CompileMethod).
+    bool MethodCodeRange(void* code, uintptr_t& start, size_t& size);
+
     // Calls a managed method (main thread only). `object` is null for static methods. `params` holds
     // pointers to each argument (for value types like Vector3, a pointer to the struct).
     // Returns false if it threw. `result` (optional) receives the returned object; value types

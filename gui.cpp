@@ -60,6 +60,7 @@ void RenderGui(GameState& state)
     Toggle("God mode", state.godMode);
     Toggle("No fall", state.noFall);
     Toggle("Ignore player (bots ignore you)", state.ignorePlayer);
+    Toggle("No damage flinch", state.noDamageFlinch);
 
     float speed = state.speed;
     if (ImGui::SliderFloat("Speed", &speed, 1.0f, 10.0f, "%.1fx"))
@@ -73,10 +74,12 @@ void RenderGui(GameState& state)
     Toggle("No spread buildup", state.noSpread);
     Toggle("No overheat", state.noOverheat);
     Toggle("No recoil", state.noRecoil);
-    Toggle("No weapon bob", state.noBob);
+    Toggle("No weapon bob (+ centered aim)", state.noBob);
 
-    ImGui::SeparatorText("Visual");
+    ImGui::SeparatorText("Aim / Visual");
     Toggle("Bot dot ESP", state.esp);
+    Toggle("Visible targets only (green = visible)", state.visibleOnly);
+    Toggle("Aim assist (hold Left Alt)", state.aimAssist);
 
     ImGui::Separator();
     if (ImGui::CollapsingHeader("Status"))

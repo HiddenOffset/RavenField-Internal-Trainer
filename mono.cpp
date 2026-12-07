@@ -30,6 +30,9 @@ namespace
     using compile_method_t         = void*  (*)(void* method);
     using runtime_invoke_t         = void*  (*)(void* method, void* obj, void** params, void** exc);
     using object_unbox_t           = void*  (*)(void* obj);
+    using jit_info_table_find_t    = void*  (*)(void* domain, void* addr);
+    using jit_info_code_start_t    = void*  (*)(void* info);
+    using jit_info_code_size_t     = int    (*)(void* info);
 
     struct Api
     {
@@ -55,6 +58,9 @@ namespace
         compile_method_t         compile_method = nullptr;
         runtime_invoke_t         runtime_invoke = nullptr;
         object_unbox_t           object_unbox = nullptr;
+        jit_info_table_find_t    jit_info_table_find = nullptr;
+        jit_info_code_start_t    jit_info_get_code_start = nullptr;
+        jit_info_code_size_t     jit_info_get_code_size = nullptr;
     };
 
     Api g_api;
@@ -117,6 +123,9 @@ namespace mono
         ok &= Resolve(module, "mono_compile_method", g_api.compile_method);
         ok &= Resolve(module, "mono_runtime_invoke", g_api.runtime_invoke);
         ok &= Resolve(module, "mono_object_unbox", g_api.object_unbox);
+        ok &= Resolve(module, "mono_jit_info_table_find", g_api.jit_info_table_find);
+        ok &= Resolve(module, "mono_jit_info_get_code_start", g_api.jit_info_get_code_start);
+        ok &= Resolve(module, "mono_jit_info_get_code_size", g_api.jit_info_get_code_size);
 
         g_ready = ok;
         if (ok)
@@ -222,6 +231,21 @@ namespace mono
     void* CompileMethod(Method* method)
     {
         return (g_ready && method) ? g_api.compile_method(method) : nullptr;
+    }
+
+    bool MethodCodeRange(void* code, uintptr_t& start, size_t& size)
+    {
+        start = 0;
+        size = 0;
+        if (!g_ready || !code) return false;
+
+        void* info = g_api.jit_info_table_find(g_api.get_root_domain(), code);
+        if (!info) return false;
+
+        start = reinterpret_cast<uintptr_t>(g_api.jit_info_get_code_start(info));
+        const int codeSize = g_api.jit_info_get_code_size(info);
+        size = codeSize > 0 ? static_cast<size_t>(codeSize) : 0;
+        return start != 0 && size != 0;
     }
 
     bool Invoke(Method* method, void* object, void** params, void** result)

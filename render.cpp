@@ -109,6 +109,7 @@ namespace
                 ImGui::NewFrame();
 
                 esp::Draw();          // always, menu open or not
+                esp::Aim();
                 RenderGui(gameState);
 
                 ImGui::Render();
