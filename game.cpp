@@ -282,10 +282,13 @@ namespace
         mono::Image* core = mono::LoadedImage("UnityEngine.CoreModule");
         mono::Class* transform = mono::FindClass(core, "UnityEngine", "Transform");
         mono::Class* camera = mono::FindClass(core, "UnityEngine", "Camera");
+        mono::Class* screen = mono::FindClass(core, "UnityEngine", "Screen");
 
         g_unity.transformGetPosition = mono::FindMethod(transform, "get_position", 0);
         g_unity.cameraGetMain = mono::FindMethod(camera, "get_main", 0);
         g_unity.cameraWorldToScreen = mono::FindMethod(camera, "WorldToScreenPoint", 1);
+        g_unity.screenGetWidth = mono::FindMethod(screen, "get_width", 0);
+        g_unity.screenGetHeight = mono::FindMethod(screen, "get_height", 0);
 
         const bool ok = g_unity.transformGetPosition && g_unity.cameraGetMain && g_unity.cameraWorldToScreen;
         if (ok)
@@ -293,6 +296,9 @@ namespace
         else
             logger::Error("Unity methods missing: position %p, main %p, w2s %p; ESP unavailable",
                           g_unity.transformGetPosition, g_unity.cameraGetMain, g_unity.cameraWorldToScreen);
+
+        if (!g_unity.screenGetWidth || !g_unity.screenGetHeight)
+            logger::Warn("Screen.width/height not found; ESP assumes the game renders at window size");
     }
 
     // ActorManager.instance lives at staticData + instanceOffset.

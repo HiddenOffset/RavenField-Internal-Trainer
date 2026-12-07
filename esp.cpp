@@ -4,7 +4,9 @@
 #include "gamestate.h"
 #include "mono.h"
 #include "mem.h"
+#include "log.h"
 #include "imgui.h"
+#include <algorithm>
 #include <cmath>
 #include <mutex>
 #include <unordered_map>
@@ -36,9 +38,48 @@ namespace
         bool  visible;   // per the game's line-of-sight table (only computed with Visible targets only)
     };
 
+    // Size of the image the game renders (Unity's Screen.width/height). WorldToScreenPoint answers in
+    // these pixels. Windowed it equals the window; in fullscreen at a non-native resolution Unity
+    // renders at this size and stretches it to the monitor, while our overlay draws at the monitor's
+    // real resolution, so dots have to be mapped from one to the other.
+    struct ScreenSize { float width = 0.0f, height = 0.0f; };
+
     std::mutex g_mutex;
     std::vector<Dot> g_dots;      // last snapshot, used by the render thread
     ULONGLONG g_collectedAt = 0;  // when it was taken; old snapshots (tick paused) aren't used
+    ScreenSize g_screen;          // last known game render size (0 = unknown)
+
+    struct Snapshot
+    {
+        std::vector<Dot> dots;
+        ScreenSize screen;
+    };
+
+    // Unity screen space -> overlay pixels. Unity fits the render into the window keeping its aspect
+    // ratio, centered (black bars if the aspect differs), so the same scale and offset apply here.
+    struct ScreenMap
+    {
+        float scale = 1.0f, offsetX = 0.0f, offsetY = 0.0f, gameHeight = 0.0f;
+
+        ScreenMap(const ScreenSize& game, const ImVec2& display)
+        {
+            const bool known = game.width > 0.0f && game.height > 0.0f;
+            const float width = known ? game.width : display.x;
+            gameHeight = known ? game.height : display.y;
+            if (width <= 0.0f || gameHeight <= 0.0f)
+                return;
+
+            scale = (std::min)(display.x / width, display.y / gameHeight);
+            offsetX = (display.x - width * scale) * 0.5f;
+            offsetY = (display.y - gameHeight * scale) * 0.5f;
+        }
+
+        // Unity's y runs up from the bottom; the overlay's runs down from the top.
+        ImVec2 ToOverlay(const Dot& dot) const
+        {
+            return ImVec2(offsetX + dot.x * scale, offsetY + (gameHeight - dot.y) * scale);
+        }
+    };
 
     struct Grace { ULONGLONG lastVisible = 0; ULONGLONG lastSeen = 0; };
     std::unordered_map<uintptr_t, Grace> g_grace;   // main thread only
@@ -146,13 +187,24 @@ namespace
             it = (now - it->second.lastSeen > kGraceForgetMs) ? g_grace.erase(it) : std::next(it);
     }
 
-    // A copy of the snapshot, or empty if it's stale.
-    std::vector<Dot> FreshDots()
+    // A copy of the snapshot (no dots if it's stale).
+    Snapshot Fresh()
     {
         std::lock_guard<std::mutex> lock(g_mutex);
-        if (GetTickCount64() - g_collectedAt > kMaxSnapshotAgeMs)
-            return {};
-        return g_dots;
+        Snapshot snapshot;
+        snapshot.screen = g_screen;
+        if (GetTickCount64() - g_collectedAt <= kMaxSnapshotAgeMs)
+            snapshot.dots = g_dots;
+        return snapshot;
+    }
+
+    int StaticInt(void* method)
+    {
+        void* result = nullptr;
+        int value = 0;
+        if (!method || !mono::Invoke(method, nullptr, nullptr, &result) || !mono::ReadResult(result, value))
+            return 0;
+        return value;
     }
 
     bool GameIsForeground()
@@ -173,6 +225,11 @@ namespace esp
         const game::UnityMethods& unity = game::Unity();
         const uintptr_t manager = game::ActorManagerInstance();
         const ULONGLONG now = GetTickCount64();
+
+        // The game's render size, every tick: it changes when you switch resolution or fullscreen.
+        ScreenSize screen;
+        screen.width = static_cast<float>(StaticInt(unity.screenGetWidth));
+        screen.height = static_cast<float>(StaticInt(unity.screenGetHeight));
 
         // Dots are needed for the ESP and for aim assist.
         const bool wanted = gameState.esp || gameState.aimAssist;
@@ -217,6 +274,22 @@ namespace esp
         std::lock_guard<std::mutex> lock(g_mutex);
         g_dots.swap(dots);
         g_collectedAt = now;
+        if (screen.width > 0.0f && screen.height > 0.0f)
+            g_screen = screen;
+    }
+
+    float UiScale()
+    {
+        const ImVec2 display = ImGui::GetIO().DisplaySize;
+        ScreenSize screen;
+        {
+            std::lock_guard<std::mutex> lock(g_mutex);
+            screen = g_screen;
+        }
+        if (screen.width <= 0.0f || screen.height <= 0.0f || display.x <= 0.0f || display.y <= 0.0f)
+            return 1.0f;
+        const float scale = (std::min)(display.x / screen.width, display.y / screen.height);
+        return (std::max)(1.0f, (std::min)(scale, 4.0f));
     }
 
     void Draw()
@@ -226,15 +299,32 @@ namespace esp
 
         const bool colorByVisibility = gameState.visibleOnly;
         ImDrawList* draw = ImGui::GetBackgroundDrawList();
-        const float height = ImGui::GetIO().DisplaySize.y;
 
-        for (const Dot& dot : FreshDots())
+        const Snapshot snapshot = Fresh();
+        const ImVec2 display = ImGui::GetIO().DisplaySize;
+        const ScreenMap map(snapshot.screen, display);
+        const float radius = 4.0f * map.scale;   // same apparent size as windowed
+
+        // Log the mapping whenever either size changes (e.g. switching windowed <-> fullscreen).
+        static float loggedGameW = -1, loggedGameH = -1, loggedDisplayW = -1, loggedDisplayH = -1;
+        if (snapshot.screen.width != loggedGameW || snapshot.screen.height != loggedGameH
+            || display.x != loggedDisplayW || display.y != loggedDisplayH)
         {
-            const ImVec2 center(dot.x, height - dot.y);   // Unity's y runs up from the bottom
+            loggedGameW = snapshot.screen.width;
+            loggedGameH = snapshot.screen.height;
+            loggedDisplayW = display.x;
+            loggedDisplayH = display.y;
+            logger::Info("ESP mapping: game renders %.0fx%.0f, overlay %.0fx%.0f -> scale %.3f, offset %.1f,%.1f",
+                         loggedGameW, loggedGameH, loggedDisplayW, loggedDisplayH, map.scale, map.offsetX, map.offsetY);
+        }
+
+        for (const Dot& dot : snapshot.dots)
+        {
+            const ImVec2 center = map.ToOverlay(dot);
             const ImU32 color = (colorByVisibility && dot.visible) ? IM_COL32(40, 230, 70, 230)
                                                                    : IM_COL32(255, 40, 40, 230);
-            draw->AddCircleFilled(center, 4.0f, color);
-            draw->AddCircle(center, 4.0f, IM_COL32(0, 0, 0, 200), 0, 1.5f);
+            draw->AddCircleFilled(center, radius, color);
+            draw->AddCircle(center, radius, IM_COL32(0, 0, 0, 200), 0, 1.5f * map.scale);
         }
     }
 
@@ -243,20 +333,26 @@ namespace esp
         if (!gameState.aimAssist || gameState.menuOpen || !(GetAsyncKeyState(kAimKey) & 0x8000) || !GameIsForeground())
             return;
 
+        // Aim works in the game's own render pixels (not the overlay's), so the 150 px radius and the
+        // mouse movement behave the same windowed and in scaled fullscreen.
+        const Snapshot snapshot = Fresh();
         const ImVec2 display = ImGui::GetIO().DisplaySize;
-        const float centerX = display.x * 0.5f;
-        const float centerY = display.y * 0.5f;
+        const bool known = snapshot.screen.width > 0.0f && snapshot.screen.height > 0.0f;
+        const float width = known ? snapshot.screen.width : display.x;
+        const float height = known ? snapshot.screen.height : display.y;
+        const float centerX = width * 0.5f;
+        const float centerY = height * 0.5f;
         const bool visibleOnly = gameState.visibleOnly;
 
         // Nearest head to the crosshair inside the aim radius (skipping hidden ones if asked).
         bool found = false;
         float bestDx = 0.0f, bestDy = 0.0f, bestDistance = kAimFovRadius * kAimFovRadius;
-        for (const Dot& dot : FreshDots())
+        for (const Dot& dot : snapshot.dots)
         {
             if (visibleOnly && !dot.visible)
                 continue;
             const float dx = dot.x - centerX;
-            const float dy = (display.y - dot.y) - centerY;   // to top-down screen space
+            const float dy = (height - dot.y) - centerY;   // to top-down screen space
             const float distance = dx * dx + dy * dy;
             if (distance <= bestDistance)
             {

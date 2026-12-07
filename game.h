@@ -88,6 +88,8 @@ namespace game
         void* transformGetPosition = nullptr;   // Transform.get_position()
         void* cameraGetMain = nullptr;          // static Camera.get_main()
         void* cameraWorldToScreen = nullptr;    // Camera.WorldToScreenPoint(Vector3)
+        void* screenGetWidth = nullptr;         // static Screen.get_width() (the game's render size,
+        void* screenGetHeight = nullptr;        // which differs from the window in scaled fullscreen)
     };
     const UnityMethods& Unity();
 

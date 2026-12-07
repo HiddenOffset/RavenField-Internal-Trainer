@@ -144,6 +144,10 @@ namespace
         if (!g_imguiReady || !g_rtv)
             return;
 
+        // In scaled fullscreen the game is stretched up but our overlay draws at native resolution;
+        // scale the menu text by the same factor so it matches the game (1 when windowed).
+        ImGui::GetStyle().FontScaleMain = esp::UiScale();
+
         ImGui_ImplDX11_NewFrame();
         ImGui_ImplWin32_NewFrame();
         ImGui::NewFrame();
