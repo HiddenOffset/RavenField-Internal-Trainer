@@ -90,8 +90,25 @@ namespace game
         void* cameraWorldToScreen = nullptr;    // Camera.WorldToScreenPoint(Vector3)
         void* screenGetWidth = nullptr;         // static Screen.get_width() (the game's render size,
         void* screenGetHeight = nullptr;        // which differs from the window in scaled fullscreen)
+        void* componentGetTransform = nullptr;  // Component.get_transform() (e.g. the camera's)
+        void* transformGetForward = nullptr;    // Transform.get_forward()
     };
     const UnityMethods& Unity();
+
+    // Silent aim: Weapon.SpawnProjectile(Vector3 direction, Vector3 muzzlePosition, bool hasUser) is
+    // called once per bullet with its final world-space direction, right before the bullet exists.
+    // Kept apart from Offsets so a miss here only disables silent aim.
+    struct SilentAimInfo
+    {
+        bool     found = false;
+        void*    spawnProjectile = nullptr;      // native code of Weapon.SpawnProjectile
+        uint32_t weaponUser = 0;                 // Weapon._user (Actor)
+        uint32_t weaponProjectileSpeed = 0;      // Weapon.projectileSpeed (float)
+        uint32_t weaponProjectileGravity = 0;    // Weapon.projectileGravity (Vector3, gravity x the bullet's multiplier)
+        uint32_t configSpread = 0;               // Weapon.Configuration.spread (base spread)
+        void*    actorVelocity = nullptr;        // Actor.Velocity() method, for leading moving targets (optional)
+    };
+    const SilentAimInfo& SilentAim();
 
     // Float literals patched inside the game's compiled code (signatures from the external trainer).
     // Located at startup; Apply/Revert only from the main thread or during unload.

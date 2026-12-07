@@ -3,6 +3,7 @@
 #include "config.h"
 #include "game.h"
 #include "tick.h"
+#include "silentaim.h"
 #include "imgui.h"
 #include <cstdio>
 
@@ -40,6 +41,7 @@ namespace
         const char* core = nullptr;          // every feature (fields by name + main-thread tick)
         const char* damageFlinch = nullptr;
         const char* esp = nullptr;           // ESP, visible targets only, aim assist
+        const char* silentAim = nullptr;
         bool centeredAim = true;             // part of No weapon bob
 
         Availability()
@@ -57,6 +59,12 @@ namespace
             esp = core ? core
                 : !(unity.transformGetPosition && unity.cameraGetMain && unity.cameraWorldToScreen)
                     ? "Unity's Transform/Camera methods weren't found. See trainer.log."
+                : nullptr;
+
+            silentAim = esp ? esp
+                : !game::SilentAim().found ? "Weapon.SpawnProjectile or a weapon field wasn't found. See trainer.log."
+                : !silentaim::Installed() ? "The bullet hook couldn't be installed. See trainer.log."
+                : silentaim::Faulted() ? "Silent aim hit an error and switched off. Re-inject to get it back."
                 : nullptr;
 
             centeredAim = game::Patches().hipPitchFound;
@@ -141,6 +149,16 @@ void RenderGui(GameState& state)
     Toggle("Bot dot ESP", state.esp, a.esp);
     Toggle("Visible targets only (green = visible)", state.visibleOnly, a.esp);
     Toggle("Aim assist (hold Left Alt)", state.aimAssist, a.esp);
+    Toggle("Silent aim (inside FOV circle)", state.silentAim, a.silentAim);
+    Toggle("Show FOV circle", state.showFov, a.esp);
+
+    ImGui::BeginDisabled(a.esp != nullptr);
+    float fov = state.aimFov;
+    if (ImGui::SliderFloat("Aim FOV", &fov, 20.0f, 600.0f, "%.0f px"))
+        state.aimFov = fov;
+    if (ImGui::IsItemDeactivatedAfterEdit())
+        settings::Save();
+    ImGui::EndDisabled();
 
     ImGui::Separator();
     if (ImGui::CollapsingHeader("Status"))

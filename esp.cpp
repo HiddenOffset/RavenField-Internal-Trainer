@@ -24,8 +24,7 @@ namespace
     constexpr ULONGLONG kGraceForgetMs = 2000;       // drop grace entries for actors not seen this long
     constexpr uint32_t  kMaxTableDimension = 1024;   // live table is 64x64; this only rejects garbage
 
-    // Aim assist (values from the external trainer).
-    constexpr float kAimFovRadius = 150.0f;   // pixels from the crosshair
+    // Aim assist (values from the external trainer). The FOV radius is the menu's slider (gameState.aimFov).
     constexpr float kAimSmoothing = 1.0f;     // 1 = move the whole difference each step
     constexpr float kAimDeadzone = 1.0f;      // pixels; stops jitter on target
     constexpr int   kAimKey = VK_LMENU;       // hold Left Alt
@@ -36,6 +35,9 @@ namespace
     {
         float x, y;      // Unity screen space: pixels, y up from the bottom
         bool  visible;   // per the game's line-of-sight table (only computed with Visible targets only)
+        uintptr_t actor = 0;
+        uintptr_t head = 0;
+        Vector3 world{};
     };
 
     // Size of the image the game renders (Unity's Screen.width/height). WorldToScreenPoint answers in
@@ -59,18 +61,18 @@ namespace
     // ratio, centered (black bars if the aspect differs), so the same scale and offset apply here.
     struct ScreenMap
     {
-        float scale = 1.0f, offsetX = 0.0f, offsetY = 0.0f, gameHeight = 0.0f;
+        float scale = 1.0f, offsetX = 0.0f, offsetY = 0.0f, gameWidth = 0.0f, gameHeight = 0.0f;
 
         ScreenMap(const ScreenSize& game, const ImVec2& display)
         {
             const bool known = game.width > 0.0f && game.height > 0.0f;
-            const float width = known ? game.width : display.x;
+            gameWidth = known ? game.width : display.x;
             gameHeight = known ? game.height : display.y;
-            if (width <= 0.0f || gameHeight <= 0.0f)
+            if (gameWidth <= 0.0f || gameHeight <= 0.0f)
                 return;
 
-            scale = (std::min)(display.x / width, display.y / gameHeight);
-            offsetX = (display.x - width * scale) * 0.5f;
+            scale = (std::min)(display.x / gameWidth, display.y / gameHeight);
+            offsetX = (display.x - gameWidth * scale) * 0.5f;
             offsetY = (display.y - gameHeight * scale) * 0.5f;
         }
 
@@ -80,6 +82,11 @@ namespace
             return ImVec2(offsetX + dot.x * scale, offsetY + (gameHeight - dot.y) * scale);
         }
     };
+
+    // The main thread's own copy of the last Collect, for silent aim (no lock needed).
+    std::vector<Dot> g_mainDots;
+    ScreenSize g_mainScreen;
+    ULONGLONG g_mainCollectedAt = 0;
 
     struct Grace { ULONGLONG lastVisible = 0; ULONGLONG lastSeen = 0; };
     std::unordered_map<uintptr_t, Grace> g_grace;   // main thread only
@@ -231,8 +238,8 @@ namespace esp
         screen.width = static_cast<float>(StaticInt(unity.screenGetWidth));
         screen.height = static_cast<float>(StaticInt(unity.screenGetHeight));
 
-        // Dots are needed for the ESP and for aim assist.
-        const bool wanted = gameState.esp || gameState.aimAssist;
+        // Dots are needed for the ESP, aim assist and silent aim.
+        const bool wanted = gameState.esp || gameState.aimAssist || gameState.silentAim;
         if (wanted && f.ok && player && manager && unity.cameraWorldToScreen)
         {
             void* camera = nullptr;
@@ -266,16 +273,57 @@ namespace esp
                     continue;   // behind the camera
 
                 const bool visible = checkVisibility && IsVisible(table, f, actor, team, now);
-                dots.push_back({ screen.x, screen.y, visible });
+                dots.push_back({ screen.x, screen.y, visible, actor, head, world });
             }
         }
         PruneGrace(now);
+
+        g_mainDots = dots;
+        g_mainCollectedAt = now;
+        if (screen.width > 0.0f && screen.height > 0.0f)
+            g_mainScreen = screen;
 
         std::lock_guard<std::mutex> lock(g_mutex);
         g_dots.swap(dots);
         g_collectedAt = now;
         if (screen.width > 0.0f && screen.height > 0.0f)
             g_screen = screen;
+    }
+
+    bool PickTarget(Target& out)
+    {
+        if (GetTickCount64() - g_mainCollectedAt > kMaxSnapshotAgeMs || g_mainScreen.width <= 0.0f)
+            return false;
+
+        const float centerX = g_mainScreen.width * 0.5f;
+        const float centerY = g_mainScreen.height * 0.5f;
+        const bool visibleOnly = gameState.visibleOnly;
+        const float fov = gameState.aimFov;
+
+        const Dot* best = nullptr;
+        float bestDistance = fov * fov;
+        for (const Dot& dot : g_mainDots)
+        {
+            if (visibleOnly && !dot.visible)
+                continue;
+            const float dx = dot.x - centerX;
+            const float dy = dot.y - centerY;
+            const float distance = dx * dx + dy * dy;
+            if (distance <= bestDistance)
+            {
+                bestDistance = distance;
+                best = &dot;
+            }
+        }
+        if (!best)
+            return false;
+
+        out.actor = best->actor;
+        out.head = best->head;
+        out.x = best->world.x;
+        out.y = best->world.y;
+        out.z = best->world.z;
+        return true;
     }
 
     float UiScale()
@@ -294,7 +342,8 @@ namespace esp
 
     void Draw()
     {
-        if (!gameState.esp)
+        const bool showFov = gameState.showFov;
+        if (!gameState.esp && !showFov)
             return;
 
         const bool colorByVisibility = gameState.visibleOnly;
@@ -304,6 +353,19 @@ namespace esp
         const ImVec2 display = ImGui::GetIO().DisplaySize;
         const ScreenMap map(snapshot.screen, display);
         const float radius = 4.0f * map.scale;   // same apparent size as windowed
+
+        // The aim FOV around the crosshair (the game's screen center), in game pixels mapped to the
+        // overlay like the dots, so it shows exactly which heads aim assist can pick.
+        if (showFov)
+        {
+            const ImVec2 center = map.ToOverlay({ map.gameWidth * 0.5f, map.gameHeight * 0.5f, false });
+            const float fov = gameState.aimFov * map.scale;
+            draw->AddCircle(center, fov, IM_COL32(0, 0, 0, 140), 0, 3.0f * map.scale);
+            draw->AddCircle(center, fov, IM_COL32(255, 255, 255, 200), 0, 1.5f * map.scale);
+        }
+
+        if (!gameState.esp)
+            return;
 
         // Log the mapping whenever either size changes (e.g. switching windowed <-> fullscreen).
         static float loggedGameW = -1, loggedGameH = -1, loggedDisplayW = -1, loggedDisplayH = -1;
@@ -333,7 +395,7 @@ namespace esp
         if (!gameState.aimAssist || gameState.menuOpen || !(GetAsyncKeyState(kAimKey) & 0x8000) || !GameIsForeground())
             return;
 
-        // Aim works in the game's own render pixels (not the overlay's), so the 150 px radius and the
+        // Aim works in the game's own render pixels (not the overlay's), so the FOV radius and the
         // mouse movement behave the same windowed and in scaled fullscreen.
         const Snapshot snapshot = Fresh();
         const ImVec2 display = ImGui::GetIO().DisplaySize;
@@ -346,7 +408,8 @@ namespace esp
 
         // Nearest head to the crosshair inside the aim radius (skipping hidden ones if asked).
         bool found = false;
-        float bestDx = 0.0f, bestDy = 0.0f, bestDistance = kAimFovRadius * kAimFovRadius;
+        const float fov = gameState.aimFov;
+        float bestDx = 0.0f, bestDy = 0.0f, bestDistance = fov * fov;
         for (const Dot& dot : snapshot.dots)
         {
             if (visibleOnly && !dot.visible)

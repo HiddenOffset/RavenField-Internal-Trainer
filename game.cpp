@@ -290,6 +290,10 @@ namespace
         g_unity.screenGetWidth = mono::FindMethod(screen, "get_width", 0);
         g_unity.screenGetHeight = mono::FindMethod(screen, "get_height", 0);
 
+        mono::Class* component = mono::FindClass(core, "UnityEngine", "Component");
+        g_unity.componentGetTransform = mono::FindMethod(component, "get_transform", 0);
+        g_unity.transformGetForward = mono::FindMethod(transform, "get_forward", 0);
+
         const bool ok = g_unity.transformGetPosition && g_unity.cameraGetMain && g_unity.cameraWorldToScreen;
         if (ok)
             logger::Info("Unity methods resolved (Transform.position, Camera.main, WorldToScreenPoint)");
@@ -299,6 +303,32 @@ namespace
 
         if (!g_unity.screenGetWidth || !g_unity.screenGetHeight)
             logger::Warn("Screen.width/height not found; ESP assumes the game renders at window size");
+    }
+
+    game::SilentAimInfo g_silentAim;
+
+    void ResolveSilentAim()
+    {
+        game::SilentAimInfo s;
+        mono::Method* method = mono::FindMethod(g_classes[kWeapon], "SpawnProjectile", 3);
+        s.spawnProjectile = method ? mono::CompileMethod(method) : nullptr;
+        if (!s.spawnProjectile)
+            logger::Error("Weapon.SpawnProjectile not found/compiled; silent aim unavailable");
+
+        bool ok = s.spawnProjectile != nullptr;
+        ok &= ResolveOffset(kWeapon, "_user", s.weaponUser);
+        ok &= ResolveOffset(kWeapon, "projectileSpeed", s.weaponProjectileSpeed);
+        ok &= ResolveOffset(kWeapon, "projectileGravity", s.weaponProjectileGravity);
+        ok &= ResolveOffset(kWeaponConfiguration, "spread", s.configSpread);
+        s.actorVelocity = mono::FindMethod(g_classes[kActor], "Velocity", 0);
+        if (!s.actorVelocity)
+            logger::Warn("Actor.Velocity not found; silent aim won't lead moving targets");
+        s.found = ok;
+        g_silentAim = s;
+
+        if (ok)
+            logger::Info("Weapon.SpawnProjectile code at %p (_user +0x%X, projectileSpeed +0x%X, projectileGravity +0x%X)",
+                         s.spawnProjectile, s.weaponUser, s.weaponProjectileSpeed, s.weaponProjectileGravity);
     }
 
     // ActorManager.instance lives at staticData + instanceOffset.
@@ -397,6 +427,7 @@ namespace game
             ResolveOffsets();
             ResolveLateUpdate();
             ResolveUnityMethods();
+            ResolveSilentAim();
             LocateDamageFlinch();
             if (g_lateUpdate)
                 LocateHipPitch(g_lateUpdate);
@@ -408,6 +439,7 @@ namespace game
     void* PlayerFpParentLateUpdate() { return g_lateUpdate; }
     const UnityMethods& Unity() { return g_unity; }
     CodePatches& Patches() { return g_patches; }
+    const SilentAimInfo& SilentAim() { return g_silentAim; }
 
     uintptr_t PlayerActor()
     {

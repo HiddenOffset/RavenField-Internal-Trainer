@@ -58,6 +58,13 @@ namespace settings
         gameState.visibleOnly     = ReadBool(L"visibleOnly");
         gameState.aimAssist       = ReadBool(L"aimAssist");
 
+        gameState.silentAim       = ReadBool(L"silentAim");
+        gameState.showFov         = ReadBool(L"showFov");
+
+        float fov = ReadFloat(L"aimFov", 150.0f);
+        if (fov < 20.0f || fov > 600.0f) fov = 150.0f;
+        gameState.aimFov = fov;
+
         float speed = ReadFloat(L"speed", 1.0f);
         if (speed < 1.0f || speed > 10.0f) speed = 1.0f;
         gameState.speed = speed;
@@ -82,6 +89,9 @@ namespace settings
         WriteBool(L"noDamageFlinch", gameState.noDamageFlinch);
         WriteBool(L"visibleOnly", gameState.visibleOnly);
         WriteBool(L"aimAssist", gameState.aimAssist);
+        WriteBool(L"silentAim", gameState.silentAim);
+        WriteBool(L"showFov", gameState.showFov);
+        WriteFloat(L"aimFov", gameState.aimFov);
         WriteFloat(L"speed", gameState.speed);
     }
 }

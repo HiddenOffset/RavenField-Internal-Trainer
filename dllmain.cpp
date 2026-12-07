@@ -10,6 +10,7 @@
 #include "game.h"
 #include "tick.h"
 #include "features.h"
+#include "silentaim.h"
 #include <string>
 
 namespace
@@ -146,6 +147,8 @@ namespace
             // The menu still works without the tick, so a missing LateUpdate isn't fatal.
             // It's enabled separately so a failure here can't undo the render hooks.
             if (tick::InstallHook(game::PlayerFpParentLateUpdate()))
+                hooks::EnableAll();
+            if (silentaim::InstallHook())
                 hooks::EnableAll();
 
             logger::Info("hooks enabled. INSERT = menu, END = unload");

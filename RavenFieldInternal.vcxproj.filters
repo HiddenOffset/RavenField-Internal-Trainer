@@ -38,6 +38,7 @@
     <ClInclude Include="log.h"><Filter>Core</Filter></ClInclude>
     <ClInclude Include="restore.h"><Filter>Core</Filter></ClInclude>
     <ClInclude Include="tick.h"><Filter>Game</Filter></ClInclude>
+    <ClInclude Include="silentaim.h"><Filter>Game</Filter></ClInclude>
     <ClInclude Include="gui.h"><Filter>Render</Filter></ClInclude>
     <ClInclude Include="render.h"><Filter>Render</Filter></ClInclude>
     <ClInclude Include="mem.h"><Filter>mem</Filter></ClInclude>
@@ -71,6 +72,7 @@
     <ClCompile Include="log.cpp"><Filter>Core</Filter></ClCompile>
     <ClCompile Include="restore.cpp"><Filter>Core</Filter></ClCompile>
     <ClCompile Include="tick.cpp"><Filter>Game</Filter></ClCompile>
+    <ClCompile Include="silentaim.cpp"><Filter>Game</Filter></ClCompile>
     <ClCompile Include="gui.cpp"><Filter>Render</Filter></ClCompile>
     <ClCompile Include="render.cpp"><Filter>Render</Filter></ClCompile>
     <ClCompile Include="mem.cpp"><Filter>mem</Filter></ClCompile>
