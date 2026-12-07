@@ -20,6 +20,19 @@ namespace mem
 		delete[] nopArray;
 	}
 
+	bool SafeCopy(void* dst, const void* src, size_t size)
+	{
+		__try
+		{
+			memcpy(dst, src, size);
+			return true;
+		}
+		__except (EXCEPTION_EXECUTE_HANDLER)
+		{
+			return false;
+		}
+	}
+
 	// 1. A pure C-style helper function to handle the dangerous memory reading.
 	// Because it only uses plain pointers and integers, it doesn't require C++ unwinding, avoiding C2712.
 	static uintptr_t findDMAAddy_Safe(uintptr_t ptr, const unsigned int* offsets, size_t size)

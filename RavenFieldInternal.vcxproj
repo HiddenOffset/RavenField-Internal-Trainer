@@ -116,6 +116,8 @@
   <ItemGroup>
     <ClInclude Include="config.h" />
     <ClInclude Include="framework.h" />
+    <ClInclude Include="game.h" />
+    <ClInclude Include="mono.h" />
     <ClInclude Include="gamestate.h" />
     <ClInclude Include="gui.h" />
     <ClInclude Include="hooks.h" />
@@ -143,6 +145,8 @@
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="dllmain.cpp" />
+    <ClCompile Include="game.cpp" />
+    <ClCompile Include="mono.cpp" />
     <ClCompile Include="gui.cpp" />
     <ClCompile Include="hooks.cpp" />
     <ClCompile Include="log.cpp" />

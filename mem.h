@@ -14,4 +14,13 @@ namespace mem
 	void Patch(BYTE* dst, BYTE* src, unsigned int size);
 	void Nop(BYTE* dst, unsigned int size);
 	uintptr_t findDMAAddy(uintptr_t ptr, std::vector<unsigned int> offsets);
+
+	// Copies `size` bytes from `src`; returns false instead of crashing on a bad address.
+	bool SafeCopy(void* dst, const void* src, size_t size);
+
+	template <typename T>
+	bool SafeRead(uintptr_t address, T& out)
+	{
+		return address != 0 && SafeCopy(&out, reinterpret_cast<const void*>(address), sizeof(T));
+	}
 }

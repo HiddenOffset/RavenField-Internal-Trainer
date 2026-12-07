@@ -1,0 +1,196 @@
+#include "pch.h"
+#include "game.h"
+#include "mono.h"
+#include "mem.h"
+#include "log.h"
+#include <cstdio>
+
+namespace
+{
+    enum ClassId
+    {
+        kActorManager,
+        kActor,
+        kFpsActorController,
+        kPlayerFpParent,
+        kWeapon,
+        kWeaponConfiguration,
+        kActiveRaggy,
+        kSpring,
+        kClassCount
+    };
+
+    // Ravenfield's gameplay classes live in Assembly-CSharp's global namespace.
+    constexpr const char* kAssembly = "Assembly-CSharp";
+    constexpr const char* kClassNames[kClassCount] = {
+        "ActorManager", "Actor", "FpsActorController", "PlayerFpParent",
+        "Weapon", "Weapon/Configuration", "ActiveRaggy", "Spring",
+    };
+
+    // Offsets the EA40 external trainer validated (its addresses.h). For each, Phase 2 reports which
+    // field now sits there, which gives us real field names to code against from Phase 4 on.
+    struct Expected
+    {
+        ClassId     cls;
+        uint32_t    offset;
+        const char* meaning;
+    };
+
+    constexpr Expected kExpected[] = {
+        { kActorManager, 0x100, "List<Actor> actors" },
+        { kActorManager, 0x110, "local player Actor" },
+        { kActorManager, 0x150, "bool[,] visibility matrix" },
+        { kActorManager, 0x170, "float[,] distance matrix" },
+
+        { kActor, 0x018, "team" },
+        { kActor, 0x020, "controller" },
+        { kActor, 0x028, "ActiveRaggy ragdoll" },
+        { kActor, 0x0A0, "active weapon" },
+        { kActor, 0x0F8, "Transform[] animatedBones" },
+        { kActor, 0x100, "Transform[] ragdollBones" },
+        { kActor, 0x120, "teamActorIndex" },
+        { kActor, 0x128, "health" },
+        { kActor, 0x130, "balance" },
+        { kActor, 0x134, "max balance" },
+        { kActor, 0x138, "dead flag" },
+        { kActor, 0x2A3, "ignore player (old internal)" },
+        { kActor, 0x2EC, "cachedPosition" },
+        { kActor, 0x360, "speed multiplier" },
+
+        { kFpsActorController, 0x040, "fpParent" },
+        { kFpsActorController, 0x120, "camera worldToLocal" },
+        { kFpsActorController, 0x160, "camera localToWorld" },
+
+        { kPlayerFpParent, 0x058, "Actor back-pointer" },
+        { kPlayerFpParent, 0x068, "rotationSpring" },
+        { kPlayerFpParent, 0x0F4, "ADS FOV ratio" },
+        { kPlayerFpParent, 0x0FC, "aiming" },
+        { kPlayerFpParent, 0x104, "normal FOV" },
+        { kPlayerFpParent, 0x108, "zoom FOV" },
+        { kPlayerFpParent, 0x114, "extraPitch" },
+
+        { kWeapon, 0x040, "configuration" },
+        { kWeapon, 0x138, "walk bob multiplier" },
+        { kWeapon, 0x13C, "sprint bob multiplier" },
+        { kWeapon, 0x140, "prone bob multiplier" },
+        { kWeapon, 0x14C, "ammo" },
+        { kWeapon, 0x1A0, "runtime spread" },
+        { kWeapon, 0x1B4, "heat" },
+        { kWeapon, 0x1F8, "reserve ammo" },
+
+        { kWeaponConfiguration, 0x0C0, "kickback" },
+        { kWeaponConfiguration, 0x0C4, "random kick" },
+        { kWeaponConfiguration, 0x0C8, "spread" },
+        { kWeaponConfiguration, 0x0CC, "followup spread gain" },
+
+        { kActiveRaggy, 0x0B0, "state" },
+
+        { kSpring, 0x030, "min limit (Vector3)" },
+        { kSpring, 0x03C, "max limit (Vector3)" },
+    };
+
+    mono::Class*     g_classes[kClassCount]{};
+    game::SchemaStatus g_status;
+
+    // ActorManager.instance lives at staticData + instanceOffset.
+    uintptr_t g_actorManagerStatics = 0;
+    uint32_t  g_instanceOffset = 0;
+
+    void ResolveActorManagerInstance()
+    {
+        mono::Class* klass = g_classes[kActorManager];
+        mono::Field* field = mono::FindField(klass, "instance");
+        if (!field || !mono::FieldIsStatic(field))
+        {
+            logger::Error("ActorManager.instance not found");
+            return;
+        }
+
+        g_actorManagerStatics = reinterpret_cast<uintptr_t>(mono::StaticData(klass));
+        g_instanceOffset = mono::FieldOffset(field);
+        g_status.instanceFieldFound = g_actorManagerStatics != 0;
+
+        logger::Info("ActorManager.instance: statics %p + 0x%X", reinterpret_cast<void*>(g_actorManagerStatics), g_instanceOffset);
+    }
+}
+
+namespace game
+{
+    void ResolveSchema(const wchar_t* dumpPath)
+    {
+        g_status = {};
+        g_status.classesExpected = kClassCount;
+        g_status.offsetsExpected = static_cast<int>(std::size(kExpected));
+
+        mono::Image* image = mono::LoadedImage(kAssembly);
+        if (!image)
+        {
+            logger::Error("%s is not loaded", kAssembly);
+            return;
+        }
+        g_status.monoReady = true;
+
+        for (int i = 0; i < kClassCount; ++i)
+        {
+            g_classes[i] = mono::FindClass(image, "", kClassNames[i]);
+            if (g_classes[i])
+                ++g_status.classesFound;
+            else
+                logger::Error("class %s not found", kClassNames[i]);
+        }
+
+        FILE* out = nullptr;
+        if (_wfopen_s(&out, dumpPath, L"w") != 0)
+        {
+            out = nullptr;
+            logger::Warn("couldn't write the field dump to %ls", dumpPath);
+        }
+
+        if (out)
+            fprintf(out, "RavenField Internal - Mono field dump (Assembly-CSharp)\n\n"
+                         "== EA40 offset check (from the external trainer) ==\n");
+
+        for (const Expected& e : kExpected)
+        {
+            mono::Class* klass = g_classes[e.cls];
+            mono::Field* field = klass ? mono::FieldAtOffset(klass, e.offset) : nullptr;
+
+            char type[160] = "";
+            if (field)
+            {
+                mono::FieldTypeName(field, type, sizeof(type));
+                ++g_status.offsetsMatched;
+            }
+
+            if (out)
+                fprintf(out, "%-22s +0x%-4X %-30s -> %s %s\n", kClassNames[e.cls], e.offset, e.meaning,
+                        field ? mono::FieldName(field) : "NO FIELD HERE (layout changed?)", type);
+        }
+
+        if (out)
+        {
+            fputs("\n== Full field lists ==\n\n", out);
+            for (mono::Class* klass : g_classes)
+                mono::DumpClass(klass, out);
+            fclose(out);
+            logger::Info("field dump written to %ls", dumpPath);
+        }
+
+        logger::Info("schema: %d/%d classes, %d/%d EA40 offsets still hold a field",
+                     g_status.classesFound, g_status.classesExpected,
+                     g_status.offsetsMatched, g_status.offsetsExpected);
+
+        if (g_classes[kActorManager])
+            ResolveActorManagerInstance();
+    }
+
+    const SchemaStatus& Status() { return g_status; }
+
+    uintptr_t ActorManagerInstance()
+    {
+        uintptr_t instance = 0;
+        if (!g_actorManagerStatics || !mem::SafeRead(g_actorManagerStatics + g_instanceOffset, instance))
+            return 0;
+        return instance;
+    }
+}

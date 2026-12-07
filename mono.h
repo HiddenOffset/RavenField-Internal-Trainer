@@ -1,0 +1,58 @@
+#pragma once
+#include <cstdint>
+#include <cstdio>
+
+// Thin wrapper over the Mono embedding API exported by mono-2.0-bdwgc.dll (D4-A).
+// Classes, fields and static data are looked up by name, so a game update that moves fields
+// doesn't break us the way hardcoded offsets did.
+namespace mono
+{
+    using Class = void;
+    using Field = void;
+    using Image = void;
+
+    // Resolves the exports. Returns false if Mono isn't loaded or something is missing.
+    bool Init();
+
+    // Attaches the current (non-Unity) thread to Mono for the lifetime of the scope and
+    // detaches on exit, so it never stays registered with the garbage collector.
+    // Never use this on a thread Unity already owns (the main thread is attached already).
+    class ThreadScope
+    {
+    public:
+        ThreadScope();
+        ~ThreadScope();
+        explicit operator bool() const { return thread_ != nullptr; }
+        ThreadScope(const ThreadScope&) = delete;
+        ThreadScope& operator=(const ThreadScope&) = delete;
+    private:
+        void* thread_ = nullptr;
+    };
+
+    Image* LoadedImage(const char* assemblyName);   // e.g. "Assembly-CSharp"
+
+    // `name` may be nested, written "Outer/Inner".
+    Class* FindClass(Image* image, const char* nameSpace, const char* name);
+
+    const char* ClassName(Class* klass);
+    Class* ParentClass(Class* klass);
+
+    // Searches the class and its parents.
+    Field* FindField(Class* klass, const char* name);
+
+    // Instance field declared at this object offset (class or parents), or nullptr.
+    Field* FieldAtOffset(Class* klass, uint32_t offset);
+
+    const char* FieldName(Field* field);
+    uint32_t FieldOffset(Field* field);      // from object start (includes the 0x10 header)
+    bool FieldIsStatic(Field* field);
+
+    // Writes the type name, e.g. "System.Single", into `out`.
+    void FieldTypeName(Field* field, char* out, size_t size);
+
+    // Start of the class's static field storage in the root domain.
+    void* StaticData(Class* klass);
+
+    // Writes every field of the class and its parents (name, offset, type, static).
+    void DumpClass(Class* klass, FILE* out);
+}

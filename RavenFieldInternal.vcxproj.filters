@@ -7,6 +7,9 @@
     <Filter Include="Render">
       <UniqueIdentifier>{93995380-89BD-4b04-88EB-625FBE52EBFB}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Game">
+      <UniqueIdentifier>{3b8f2a10-6c1e-4d7a-9a51-2f0c8e4b7d21}</UniqueIdentifier>
+    </Filter>
     <Filter Include="mem">
       <UniqueIdentifier>{616c216c-4f1c-4d18-a2a1-5cc04c878878}</UniqueIdentifier>
     </Filter>
@@ -29,6 +32,8 @@
   <ItemGroup>
     <ClInclude Include="config.h"><Filter>Core</Filter></ClInclude>
     <ClInclude Include="framework.h"><Filter>Core</Filter></ClInclude>
+    <ClInclude Include="game.h"><Filter>Game</Filter></ClInclude>
+    <ClInclude Include="mono.h"><Filter>Game</Filter></ClInclude>
     <ClInclude Include="gamestate.h"><Filter>Core</Filter></ClInclude>
     <ClInclude Include="hooks.h"><Filter>Core</Filter></ClInclude>
     <ClInclude Include="log.h"><Filter>Core</Filter></ClInclude>
@@ -56,6 +61,8 @@
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="dllmain.cpp"><Filter>Core</Filter></ClCompile>
+    <ClCompile Include="game.cpp"><Filter>Game</Filter></ClCompile>
+    <ClCompile Include="mono.cpp"><Filter>Game</Filter></ClCompile>
     <ClCompile Include="hooks.cpp"><Filter>Core</Filter></ClCompile>
     <ClCompile Include="log.cpp"><Filter>Core</Filter></ClCompile>
     <ClCompile Include="restore.cpp"><Filter>Core</Filter></ClCompile>
