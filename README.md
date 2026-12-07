@@ -2,7 +2,7 @@
 
 an internal trainer for the **ea40 build of ravenfield**, a single-player shooter where you fight battles against bots.
 
-it's a dll that runs inside the game and draws its own in-game menu: god mode, infinite ammo, no recoil, faster movement, no damage flinch, a dot esp on enemy heads, and a hold-to-aim assist. every feature is a checkbox, with no feature hotkeys.
+it's a dll that runs inside the game and draws its own in-game menu: god mode, infinite ammo, no recoil, faster movement, no damage flinch, a dot esp on enemy heads, a hold-to-aim assist, and silent aim with an adjustable fov circle. every feature is a checkbox, with no feature hotkeys.
 
 ---
 
@@ -22,6 +22,9 @@ RavenFieldInternal.dll  ── inside Ravenfield.exe ─────────
  │
  ├─ main-thread tick   detour on PlayerFpParent.LateUpdate (unity's main thread)
  │                     └─ applies features, collects esp data → snapshot
+ │
+ ├─ bullet hook        detour on Weapon.SpawnProjectile (also on the main thread)
+ │                     └─ silent aim: redirects the player's bullets
  │
  └─ render hooks       dx11 Present / ResizeBuffers + window procedure
                        └─ imgui menu, esp dots, aim assist (reads the snapshot)
@@ -75,7 +78,10 @@ while the menu is open the cursor is freed and mouse-look pauses so you can clic
 |---|---|
 | bot dot esp | draws a dot on every living enemy's head |
 | visible targets only | dots turn green when visible, red behind cover; aim assist skips hidden enemies |
-| aim assist | while holding left alt, pulls toward the nearest head within 150 px of the crosshair |
+| aim assist | while holding left alt, pulls toward the nearest head inside the aim fov |
+| silent aim | your bullets fly to the nearest head inside the aim fov while the camera stays put |
+| show fov circle | draws the aim fov around the crosshair |
+| aim fov | slider from 20 to 600 px, shared by aim assist and silent aim |
 
 if a game update breaks something a feature needs, its checkbox is greyed out as **(unavailable)**; hover it to see why.
 
@@ -142,6 +148,20 @@ reads the game's own ai line-of-sight table (`ActorManager.actorsCanSeeEachOther
 </details>
 
 <details>
+<summary><b>silent aim</b></summary>
+
+every bullet is created by `Weapon.SpawnProjectile(direction, muzzlePosition, hasUser)`, which receives the bullet's final world-space direction and muzzle position. the trainer detours it, and for the player's bullets only:
+
+1. picks the enemy head closest to the crosshair inside the aim fov (respecting visible targets only)
+2. reads the head's position right then, plus the bot's velocity from `Actor.Velocity()`
+3. aims from the muzzle at where the head will be when the bullet arrives, raised for bullet drop (using the weapon's `projectileSpeed` and `projectileGravity`)
+4. zeroes the weapon's spread for that one bullet and puts it back right after
+
+bots' bullets are never touched, and with no head inside the fov your shots go exactly where you aim. the method and its arguments were read straight from `Assembly-CSharp.dll`, then confirmed in-game before anything was redirected.
+
+</details>
+
+<details>
 <summary><b>code patches (no damage flinch, centered aim)</b></summary>
 
 these patch float constants inside the game's jit-compiled code, found by signature scan:
@@ -157,7 +177,7 @@ the trainer compiles both methods itself, so the patches are ready right away. i
 <summary><b>safety and unloading</b></summary>
 
 - unload restores every value and code patch on the main thread, disables the hooks, waits until no game thread is still inside trainer code, and only then frees the dll. if a call never returns, the dll stays loaded instead of crashing the game.
-- the tick, the drawing and the menu input are crash-guarded: a fault switches that part off (and logs it) while the game keeps running.
+- the tick, the bullet hook, the drawing and the menu input are crash-guarded: a fault switches that part off (and logs it) while the game keeps running.
 - all memory access is guarded, so a stale pointer fails quietly instead of crashing.
 
 </details>
@@ -168,4 +188,5 @@ the trainer compiles both methods itself, so the patches are ready right away. i
 - built around the **ea40** build; field names and code signatures may need updating after a game or unity update (affected checkboxes grey out instead of breaking).
 - visible targets only uses the ai's eye-height sight check: enemies peeking only their head may count as blocked, and foliage counts as cover even though bullets pass through it.
 - aim assist is basic: it picks the head closest to the crosshair on screen.
+- silent aim doesn't cover melee, mortars or tank cannons (they spawn their projectiles with their own code).
 - esp draws dots only, no boxes or skeletons.
