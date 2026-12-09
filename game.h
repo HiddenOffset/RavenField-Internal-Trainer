@@ -92,6 +92,8 @@ namespace game
         void* screenGetHeight = nullptr;        // which differs from the window in scaled fullscreen)
         void* componentGetTransform = nullptr;  // Component.get_transform() (e.g. the camera's)
         void* transformGetForward = nullptr;    // Transform.get_forward()
+        void* transformGetParent = nullptr;     // Transform.get_parent() (skeleton links)
+        void* cameraGetFieldOfView = nullptr;   // Camera.get_fieldOfView() (vertical, degrees; ESP culling)
     };
     const UnityMethods& Unity();
 
@@ -109,6 +111,19 @@ namespace game
         void*    actorVelocity = nullptr;        // Actor.Velocity() method, for leading moving targets (optional)
     };
     const SilentAimInfo& SilentAim();
+
+    // Flop: knocks every enemy over, pulling them out of vehicle seats first. Methods are looked up by
+    // name with fallbacks (logged), and kept apart from Offsets so a miss here only disables Flop.
+    struct FlopInfo
+    {
+        bool     found = false;          // a way to ragdoll was found (needed)
+        void*    knockOver = nullptr;    // Actor.KnockOver(Vector3 force), preferred: ragdoll + a push
+        void*    fallOver = nullptr;     // Actor.FallOver(), plain ragdoll (fallback)
+        void*    leaveSeat = nullptr;    // Actor.LeaveSeat(bool forcedByFallingOver)
+        void*    exitVehicle = nullptr;  // Actor.ExitVehicle() (fallback for leaving a seat)
+        uint32_t actorSeat = 0;          // Actor.seat (Seat, null when on foot); 0 = not found
+    };
+    const FlopInfo& Flop();
 
     // Float literals patched inside the game's compiled code (signatures from the external trainer).
     // Located at startup; Apply/Revert only from the main thread or during unload.

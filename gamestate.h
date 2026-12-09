@@ -24,11 +24,15 @@ struct GameState
 
     // Aim / visual
     std::atomic<bool> esp{ false };             // dot on enemy heads
+    std::atomic<bool> skeleton{ false };        // skeleton lines on enemies
     std::atomic<bool> visibleOnly{ false };     // game's line-of-sight table: green/red, aim skips hidden
     std::atomic<bool> aimAssist{ false };       // pulls toward the nearest head while Left Alt is held
     std::atomic<bool>  silentAim{ false };      // redirects your bullets to the head nearest the crosshair in the FOV
     std::atomic<bool>  showFov{ false };        // draws the aim FOV circle
     std::atomic<float> aimFov{ 150.0f };        // aim FOV radius (aim assist + silent aim), in game render pixels
+
+    // Fun (one-shot actions, not saved)
+    std::atomic<bool>  flopRequested{ false };  // Flop button: the next tick knocks every enemy over
 };
 
 extern GameState gameState;

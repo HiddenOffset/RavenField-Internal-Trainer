@@ -4,6 +4,7 @@
 #include "game.h"
 #include "tick.h"
 #include "silentaim.h"
+#include "flop.h"
 #include "imgui.h"
 #include <cstdio>
 
@@ -42,6 +43,8 @@ namespace
         const char* damageFlinch = nullptr;
         const char* esp = nullptr;           // ESP, visible targets only, aim assist
         const char* silentAim = nullptr;
+        const char* skeleton = nullptr;
+        const char* flop = nullptr;
         bool centeredAim = true;             // part of No weapon bob
 
         Availability()
@@ -65,6 +68,14 @@ namespace
                 : !game::SilentAim().found ? "Weapon.SpawnProjectile or a weapon field wasn't found. See trainer.log."
                 : !silentaim::Installed() ? "The bullet hook couldn't be installed. See trainer.log."
                 : silentaim::Faulted() ? "Silent aim hit an error and switched off. Re-inject to get it back."
+                : nullptr;
+
+            skeleton = esp ? esp
+                : !game::Unity().transformGetParent ? "Unity's Transform.parent wasn't found. See trainer.log."
+                : nullptr;
+
+            flop = core ? core
+                : !game::Flop().found ? "Actor.KnockOver/FallOver weren't found. See trainer.log and mono_dump.txt."
                 : nullptr;
 
             centeredAim = game::Patches().hipPitchFound;
@@ -96,6 +107,37 @@ namespace
 
         if (t.hasPlayer && !stale)
             ImGui::Text("Health: %.0f / %.0f%s", t.playerHealth, t.playerMaxHealth, t.playerDead ? " (dead)" : "");
+    }
+
+    // Flop: one press, every enemy ragdolls (pulled out of vehicles first). Only while the tick is
+    // live, so a press on the main menu can't sit queued and fire at the next spawn.
+    void FunSection(GameState& state, const Availability& a)
+    {
+        ImGui::SeparatorText("Fun");
+
+        const tick::Snapshot t = tick::GetSnapshot();
+        const bool live = t.frame != 0 && !t.faulted && GetTickCount64() - t.tickTimeMs <= 500;
+
+        ImGui::BeginDisabled(a.flop != nullptr || !live);
+        if (ImGui::Button("Flop!"))
+            state.flopRequested = true;
+        ImGui::EndDisabled();
+        if (a.flop)
+            ImGui::SetItemTooltip("%s", a.flop);
+        else if (!live)
+            ImGui::SetItemTooltip("Spawn in a match first.");
+        else
+            ImGui::SetItemTooltip("Every enemy ragdolls. Enemies in vehicles get thrown out first.");
+
+        const flop::Result r = flop::LastResult();
+        if (r.done)
+        {
+            ImGui::SameLine();
+            if (r.failed)
+                ImGui::TextDisabled("%d flopped (%d from vehicles), %d failed", r.flopped, r.unseated, r.failed);
+            else
+                ImGui::TextDisabled("%d flopped (%d from vehicles)", r.flopped, r.unseated);
+        }
     }
 }
 
@@ -147,6 +189,7 @@ void RenderGui(GameState& state)
 
     ImGui::SeparatorText("Aim / Visual");
     Toggle("Bot dot ESP", state.esp, a.esp);
+    Toggle("Skeleton ESP", state.skeleton, a.skeleton);
     Toggle("Visible targets only (green = visible)", state.visibleOnly, a.esp);
     Toggle("Aim assist (hold Left Alt)", state.aimAssist, a.esp);
     Toggle("Silent aim (inside FOV circle)", state.silentAim, a.silentAim);
@@ -159,6 +202,8 @@ void RenderGui(GameState& state)
     if (ImGui::IsItemDeactivatedAfterEdit())
         settings::Save();
     ImGui::EndDisabled();
+
+    FunSection(state, a);
 
     ImGui::Separator();
     if (ImGui::CollapsingHeader("Status"))

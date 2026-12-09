@@ -4,6 +4,7 @@
 #include "game.h"
 #include "features.h"
 #include "esp.h"
+#include "flop.h"
 #include "mem.h"
 #include "log.h"
 #include <atomic>
@@ -88,6 +89,7 @@ namespace
         snap.mainThreadId = GetCurrentThreadId();
         snap.tickTimeMs = GetTickCount64();
         features::Tick(self);
+        flop::Tick(game::PlayerActor());
         esp::Collect(game::PlayerActor());
         ReadPlayer(self, snap);
 

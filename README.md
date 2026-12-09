@@ -83,6 +83,11 @@ while the menu is open the cursor is freed and mouse-look pauses so you can clic
 | show fov circle | draws the aim fov around the crosshair |
 | aim fov | slider from 20 to 600 px, shared by aim assist and silent aim |
 
+### fun
+| feature | what it does |
+|---|---|
+| flop! | a button: every living enemy ragdolls. enemies in vehicles get thrown out of their seat first, then flop |
+
 if a game update breaks something a feature needs, its checkbox is greyed out as **(unavailable)**; hover it to see why.
 
 ---

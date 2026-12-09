@@ -293,6 +293,12 @@ namespace
         mono::Class* component = mono::FindClass(core, "UnityEngine", "Component");
         g_unity.componentGetTransform = mono::FindMethod(component, "get_transform", 0);
         g_unity.transformGetForward = mono::FindMethod(transform, "get_forward", 0);
+        g_unity.transformGetParent = mono::FindMethod(transform, "get_parent", 0);
+        if (!g_unity.transformGetParent)
+            logger::Warn("Transform.get_parent not found; skeleton ESP unavailable");
+        g_unity.cameraGetFieldOfView = mono::FindMethod(camera, "get_fieldOfView", 0);
+        if (!g_unity.cameraGetFieldOfView)
+            logger::Warn("Camera.fieldOfView not found; skeletons are projected even when off screen");
 
         const bool ok = g_unity.transformGetPosition && g_unity.cameraGetMain && g_unity.cameraWorldToScreen;
         if (ok)
@@ -329,6 +335,33 @@ namespace
         if (ok)
             logger::Info("Weapon.SpawnProjectile code at %p (_user +0x%X, projectileSpeed +0x%X, projectileGravity +0x%X)",
                          s.spawnProjectile, s.weaponUser, s.weaponProjectileSpeed, s.weaponProjectileGravity);
+    }
+
+    game::FlopInfo g_flop;
+
+    void ResolveFlop()
+    {
+        game::FlopInfo s;
+        mono::Class* actor = g_classes[kActor];
+        s.knockOver = mono::FindMethod(actor, "KnockOver", 1);
+        s.fallOver = mono::FindMethod(actor, "FallOver", 0);
+        s.leaveSeat = mono::FindMethod(actor, "LeaveSeat", 1);
+        s.exitVehicle = mono::FindMethod(actor, "ExitVehicle", 0);
+
+        mono::Field* seat = mono::FindField(actor, "seat");
+        if (seat && !mono::FieldIsStatic(seat))
+            s.actorSeat = mono::FieldOffset(seat);
+
+        s.found = s.knockOver || s.fallOver;
+        g_flop = s;
+
+        if (!s.found)
+            logger::Error("Actor.KnockOver/FallOver not found; Flop unavailable (methods are listed in the dump)");
+        else
+            logger::Info("Flop: KnockOver %p, FallOver %p, LeaveSeat %p, ExitVehicle %p, seat +0x%X",
+                         s.knockOver, s.fallOver, s.leaveSeat, s.exitVehicle, s.actorSeat);
+        if (s.found && (!s.actorSeat || (!s.leaveSeat && !s.exitVehicle)))
+            logger::Warn("Flop: no way to leave a seat found; enemies in vehicles stay seated");
     }
 
     // ActorManager.instance lives at staticData + instanceOffset.
@@ -428,6 +461,7 @@ namespace game
             ResolveLateUpdate();
             ResolveUnityMethods();
             ResolveSilentAim();
+            ResolveFlop();
             LocateDamageFlinch();
             if (g_lateUpdate)
                 LocateHipPitch(g_lateUpdate);
@@ -440,6 +474,7 @@ namespace game
     const UnityMethods& Unity() { return g_unity; }
     CodePatches& Patches() { return g_patches; }
     const SilentAimInfo& SilentAim() { return g_silentAim; }
+    const FlopInfo& Flop() { return g_flop; }
 
     uintptr_t PlayerActor()
     {

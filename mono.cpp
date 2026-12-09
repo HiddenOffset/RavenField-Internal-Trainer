@@ -33,6 +33,10 @@ namespace
     using jit_info_table_find_t    = void*  (*)(void* domain, void* addr);
     using jit_info_code_start_t    = void*  (*)(void* info);
     using jit_info_code_size_t     = int    (*)(void* info);
+    using class_get_methods_t      = void*  (*)(void* klass, void** iter);
+    using method_get_name_t        = const char* (*)(void* method);
+    using method_signature_t       = void*  (*)(void* method);
+    using signature_param_count_t  = uint32_t (*)(void* signature);
 
     struct Api
     {
@@ -61,6 +65,12 @@ namespace
         jit_info_table_find_t    jit_info_table_find = nullptr;
         jit_info_code_start_t    jit_info_get_code_start = nullptr;
         jit_info_code_size_t     jit_info_get_code_size = nullptr;
+
+        // Optional: only used to list methods in the dump.
+        class_get_methods_t      class_get_methods = nullptr;
+        method_get_name_t        method_get_name = nullptr;
+        method_signature_t       method_signature = nullptr;
+        signature_param_count_t  signature_get_param_count = nullptr;
     };
 
     Api g_api;
@@ -126,6 +136,12 @@ namespace mono
         ok &= Resolve(module, "mono_jit_info_table_find", g_api.jit_info_table_find);
         ok &= Resolve(module, "mono_jit_info_get_code_start", g_api.jit_info_get_code_start);
         ok &= Resolve(module, "mono_jit_info_get_code_size", g_api.jit_info_get_code_size);
+
+        // Optional (dump only): missing ones are logged but don't fail Init.
+        Resolve(module, "mono_class_get_methods", g_api.class_get_methods);
+        Resolve(module, "mono_method_get_name", g_api.method_get_name);
+        Resolve(module, "mono_method_signature", g_api.method_signature);
+        Resolve(module, "mono_signature_get_param_count", g_api.signature_get_param_count);
 
         g_ready = ok;
         if (ok)
@@ -281,6 +297,22 @@ namespace mono
                 fprintf(out, "  %s0x%-5X %-40s %s\n",
                         FieldIsStatic(field) ? "static " : "       ",
                         FieldOffset(field), FieldName(field), type);
+            }
+        }
+
+        // Methods declared on the class itself (name and parameter count, as FindMethod takes them).
+        if (g_api.class_get_methods && g_api.method_get_name)
+        {
+            fputs("  -- methods\n", out);
+            void* iter = nullptr;
+            while (void* method = g_api.class_get_methods(klass, &iter))
+            {
+                void* signature = g_api.method_signature ? g_api.method_signature(method) : nullptr;
+                if (signature && g_api.signature_get_param_count)
+                    fprintf(out, "         %s(%u)\n", g_api.method_get_name(method),
+                            g_api.signature_get_param_count(signature));
+                else
+                    fprintf(out, "         %s(?)\n", g_api.method_get_name(method));
             }
         }
         fputc('\n', out);

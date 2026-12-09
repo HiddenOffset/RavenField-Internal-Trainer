@@ -7,6 +7,7 @@
 #include "log.h"
 #include "imgui.h"
 #include <algorithm>
+#include <cfloat>
 #include <cmath>
 #include <mutex>
 #include <unordered_map>
@@ -18,6 +19,17 @@ namespace
     constexpr int kMaxActors = 512;
 
     constexpr ULONGLONG kMaxSnapshotAgeMs = 200;
+
+    // Skeleton: links are worked out once per bone array from Unity's own hierarchy (Transform.parent).
+    constexpr uint64_t  kMaxBones = 64;               // animatedBones holds 13; this only rejects garbage
+    constexpr int       kMaxParentWalk = 8;           // ancestors searched for the nearest bone in the array
+    constexpr ULONGLONG kBoneTableForgetMs = 10000;   // drop tables of actors not seen this long
+
+    // Off-screen culling. Every bone of a body lies within this distance of its head (head to feet,
+    // plus arms and a sprawled ragdoll), so a head further than that outside the screen means the
+    // whole skeleton is off it, and its bones aren't projected at all.
+    constexpr float kBodyReachMeters = 2.0f;
+    constexpr float kDegToRad = 3.14159265f / 180.0f;
 
     // Visible targets only (values from the external trainer).
     constexpr ULONGLONG kVisibilityGraceMs = 150;    // edge-of-cover flicker still counts as visible
@@ -44,16 +56,44 @@ namespace
     // these pixels. Windowed it equals the window; in fullscreen at a non-native resolution Unity
     // renders at this size and stretches it to the monitor, while our overlay draws at the monitor's
     // real resolution, so dots have to be mapped from one to the other.
-    struct ScreenSize { float width = 0.0f, height = 0.0f; };
+    struct ScreenSize
+    {
+        float width = 0.0f, height = 0.0f;
+
+        bool Known() const { return width > 0.0f && height > 0.0f; }
+
+        // Whether a Unity screen point lies on the rendered image, or within `margin` pixels of it.
+        // Unknown size: everything counts as on screen (no culling rather than wrong culling).
+        bool Contains(float x, float y, float margin = 0.0f) const
+        {
+            return !Known() || (x >= -margin && x <= width + margin && y >= -margin && y <= height + margin);
+        }
+
+        // A segment with both ends past the same edge can't cross the screen.
+        bool SegmentOff(float ax, float ay, float bx, float by) const
+        {
+            return Known() && ((ax < 0.0f && bx < 0.0f) || (ax > width && bx > width)
+                            || (ay < 0.0f && by < 0.0f) || (ay > height && by > height));
+        }
+    };
+
+    // One skeleton bone-to-parent segment, in Unity screen space like Dot.
+    struct Line
+    {
+        float ax, ay, bx, by;
+        bool  visible;
+    };
 
     std::mutex g_mutex;
     std::vector<Dot> g_dots;      // last snapshot, used by the render thread
+    std::vector<Line> g_lines;    // skeleton segments of the same snapshot
     ULONGLONG g_collectedAt = 0;  // when it was taken; old snapshots (tick paused) aren't used
     ScreenSize g_screen;          // last known game render size (0 = unknown)
 
     struct Snapshot
     {
         std::vector<Dot> dots;
+        std::vector<Line> lines;
         ScreenSize screen;
     };
 
@@ -77,10 +117,11 @@ namespace
         }
 
         // Unity's y runs up from the bottom; the overlay's runs down from the top.
-        ImVec2 ToOverlay(const Dot& dot) const
+        ImVec2 ToOverlay(float x, float y) const
         {
-            return ImVec2(offsetX + dot.x * scale, offsetY + (gameHeight - dot.y) * scale);
+            return ImVec2(offsetX + x * scale, offsetY + (gameHeight - y) * scale);
         }
+        ImVec2 ToOverlay(const Dot& dot) const { return ToOverlay(dot.x, dot.y); }
     };
 
     // The main thread's own copy of the last Collect, for silent aim (no lock needed).
@@ -99,16 +140,28 @@ namespace
         return value;
     }
 
-    // The bone set the game is rendering: the ragdoll's while knocked down / getting up.
-    uintptr_t HeadTransform(const game::Offsets& f, uintptr_t actor)
+    // The bone array the game is rendering (Transform[]): the ragdoll's while knocked down / getting up.
+    uintptr_t RenderedBones(const game::Offsets& f, uintptr_t actor)
     {
         const uintptr_t raggy = Read<uintptr_t>(actor + f.actorRagdoll);
         const bool ragdolled = raggy && Read<int>(raggy + f.raggyState) != 0;
+        return Read<uintptr_t>(actor + (ragdolled ? f.actorRagdollBones : f.actorAnimatedBones));
+    }
 
-        const uintptr_t bones = Read<uintptr_t>(actor + (ragdolled ? f.actorRagdollBones : f.actorAnimatedBones));
-        if (!bones || Read<uint64_t>(bones + game::kArrayLength) <= kHeadBone)
-            return 0;
-        return Read<uintptr_t>(bones + game::kArrayData + kHeadBone * sizeof(uintptr_t));
+    uint64_t BoneCount(uintptr_t bones)
+    {
+        const uint64_t count = bones ? Read<uint64_t>(bones + game::kArrayLength) : 0;
+        return count <= kMaxBones ? count : 0;
+    }
+
+    uintptr_t Bone(uintptr_t bones, uint64_t index)
+    {
+        return Read<uintptr_t>(bones + game::kArrayData + index * sizeof(uintptr_t));
+    }
+
+    uintptr_t HeadTransform(uintptr_t bones)
+    {
+        return BoneCount(bones) > kHeadBone ? Bone(bones, kHeadBone) : 0;
     }
 
     bool WorldPosition(uintptr_t transform, Vector3& out)
@@ -124,6 +177,104 @@ namespace
         void* result = nullptr;
         return mono::Invoke(game::Unity().cameraWorldToScreen, camera, params, &result)
             && mono::ReadResult(result, out);
+    }
+
+    // For each bone, the index of its nearest ancestor that's also in the array (-1 = none).
+    struct BoneTable
+    {
+        std::vector<int> parent;
+        int links = 0;
+        ULONGLONG lastSeen = 0;
+    };
+    std::unordered_map<uintptr_t, BoneTable> g_boneTables;   // by bone array; main thread only
+    bool g_loggedBoneTable = false;
+
+    // Built once per bone array by asking Unity for each bone's parent. Unity keeps one managed object
+    // per native transform, so a parent can be matched against the array by pointer.
+    const BoneTable& TableFor(uintptr_t bones, uint64_t count, ULONGLONG now)
+    {
+        auto it = g_boneTables.find(bones);
+        if (it != g_boneTables.end() && it->second.parent.size() == count)
+        {
+            it->second.lastSeen = now;
+            return it->second;
+        }
+
+        std::vector<uintptr_t> transforms(count);
+        for (uint64_t i = 0; i < count; ++i)
+            transforms[i] = Bone(bones, i);
+
+        BoneTable table;
+        table.parent.assign(count, -1);
+        table.lastSeen = now;
+        void* getParent = game::Unity().transformGetParent;
+        for (uint64_t i = 0; getParent && i < count; ++i)
+        {
+            void* current = reinterpret_cast<void*>(transforms[i]);
+            for (int depth = 0; current && depth < kMaxParentWalk && table.parent[i] < 0; ++depth)
+            {
+                void* parent = nullptr;
+                if (!mono::Invoke(getParent, current, nullptr, &parent) || !parent)
+                    break;
+                for (uint64_t j = 0; j < count; ++j)
+                {
+                    if (j != i && transforms[j] == reinterpret_cast<uintptr_t>(parent))
+                    {
+                        table.parent[i] = static_cast<int>(j);
+                        ++table.links;
+                        break;
+                    }
+                }
+                current = parent;
+            }
+        }
+
+        if (!g_loggedBoneTable)
+        {
+            g_loggedBoneTable = true;
+            char text[512] = "";
+            size_t used = 0;
+            for (uint64_t i = 0; i < count && used < sizeof(text) - 16; ++i)
+                used += snprintf(text + used, sizeof(text) - used, " %llu->%d", static_cast<unsigned long long>(i), table.parent[i]);
+            logger::Info("skeleton: %llu bones, %d links (bone->parent):%s", static_cast<unsigned long long>(count), table.links, text);
+        }
+
+        return g_boneTables[bones] = std::move(table);
+    }
+
+    void PruneBoneTables(ULONGLONG now)
+    {
+        for (auto it = g_boneTables.begin(); it != g_boneTables.end();)
+            it = (now - it->second.lastSeen > kBoneTableForgetMs) ? g_boneTables.erase(it) : std::next(it);
+    }
+
+    // Adds one segment per bone-to-parent link whose two ends are in front of the camera and that
+    // can cross the screen.
+    void AddSkeleton(std::vector<Line>& lines, void* camera, const ScreenSize& view, uintptr_t bones, bool visible,
+                     ULONGLONG now)
+    {
+        const uint64_t count = BoneCount(bones);
+        if (count < 2)
+            return;
+        const BoneTable& table = TableFor(bones, count, now);
+        if (table.links == 0)
+            return;
+
+        Vector3 screen[kMaxBones]{};
+        bool ok[kMaxBones]{};
+        for (uint64_t i = 0; i < count; ++i)
+        {
+            const uintptr_t transform = Bone(bones, i);
+            Vector3 world{};
+            ok[i] = transform && WorldPosition(transform, world) && ScreenPoint(camera, world, screen[i]) && screen[i].z > 0.0f;
+        }
+
+        for (uint64_t i = 0; i < count; ++i)
+        {
+            const int p = table.parent[i];
+            if (p >= 0 && ok[i] && ok[p] && !view.SegmentOff(screen[i].x, screen[i].y, screen[p].x, screen[p].y))
+                lines.push_back({ screen[i].x, screen[i].y, screen[p].x, screen[p].y, visible });
+        }
     }
 
     // ActorManager.actorsCanSeeEachOther: the game's own AI line-of-sight table. Rows are team 0
@@ -201,7 +352,10 @@ namespace
         Snapshot snapshot;
         snapshot.screen = g_screen;
         if (GetTickCount64() - g_collectedAt <= kMaxSnapshotAgeMs)
+        {
             snapshot.dots = g_dots;
+            snapshot.lines = g_lines;
+        }
         return snapshot;
     }
 
@@ -212,6 +366,19 @@ namespace
         if (!method || !mono::Invoke(method, nullptr, nullptr, &result) || !mono::ReadResult(result, value))
             return 0;
         return value;
+    }
+
+    // Screen pixels per meter at one meter of depth (divide by depth for further away), from the
+    // camera's vertical FOV. 0 if unknown, which turns skeleton culling off.
+    float PixelsPerMeter(void* camera, const ScreenSize& view)
+    {
+        void* method = game::Unity().cameraGetFieldOfView;
+        void* result = nullptr;
+        float fov = 0.0f;
+        if (!method || !camera || !view.Known() || !mono::Invoke(method, camera, nullptr, &result)
+            || !mono::ReadResult(result, fov) || !(fov > 1.0f && fov < 179.0f))
+            return 0.0f;
+        return view.height * 0.5f / std::tan(fov * 0.5f * kDegToRad);
     }
 
     bool GameIsForeground()
@@ -227,6 +394,7 @@ namespace esp
     void Collect(uintptr_t player)
     {
         std::vector<Dot> dots;
+        std::vector<Line> lines;
 
         const game::Offsets& f = game::Fields();
         const game::UnityMethods& unity = game::Unity();
@@ -238,12 +406,14 @@ namespace esp
         screen.width = static_cast<float>(StaticInt(unity.screenGetWidth));
         screen.height = static_cast<float>(StaticInt(unity.screenGetHeight));
 
-        // Dots are needed for the ESP, aim assist and silent aim.
-        const bool wanted = gameState.esp || gameState.aimAssist || gameState.silentAim;
+        // Dots are needed for the ESP, aim assist and silent aim; the skeleton needs the same enemy list.
+        const bool skeleton = gameState.skeleton && unity.transformGetParent;
+        const bool wanted = gameState.esp || gameState.aimAssist || gameState.silentAim || skeleton;
         if (wanted && f.ok && player && manager && unity.cameraWorldToScreen)
         {
             void* camera = nullptr;
             mono::Invoke(unity.cameraGetMain, nullptr, nullptr, &camera);
+            const float pixelsPerMeter = skeleton ? PixelsPerMeter(camera, screen) : 0.0f;
 
             const bool checkVisibility = gameState.visibleOnly;
             VisibilityTable table;
@@ -265,18 +435,31 @@ namespace esp
                 if (team == playerTeam || Read<bool>(actor + f.actorDead))
                     continue;
 
-                const uintptr_t head = HeadTransform(f, actor);
-                Vector3 world{}, screen{};
-                if (!head || !WorldPosition(head, world) || !ScreenPoint(camera, world, screen))
+                const uintptr_t bones = RenderedBones(f, actor);
+                const uintptr_t head = HeadTransform(bones);
+                Vector3 world{}, point{};
+                if (!head || !WorldPosition(head, world) || !ScreenPoint(camera, world, point))
                     continue;
-                if (screen.z <= 0.0f)
+                if (point.z <= 0.0f)
                     continue;   // behind the camera
 
+                // Only what's on screen: a dot for a head on the image, a skeleton for a body that can
+                // reach it. Off-screen heads also drop out of aim assist / silent aim targets.
+                const bool dotOnScreen = screen.Contains(point.x, point.y);
+                const float reach = pixelsPerMeter > 0.0f ? pixelsPerMeter * kBodyReachMeters / point.z : FLT_MAX;
+                const bool bodyOnScreen = skeleton && screen.Contains(point.x, point.y, reach);
+                if (!dotOnScreen && !bodyOnScreen)
+                    continue;
+
                 const bool visible = checkVisibility && IsVisible(table, f, actor, team, now);
-                dots.push_back({ screen.x, screen.y, visible, actor, head, world });
+                if (dotOnScreen)
+                    dots.push_back({ point.x, point.y, visible, actor, head, world });
+                if (bodyOnScreen)
+                    AddSkeleton(lines, camera, screen, bones, visible, now);
             }
         }
         PruneGrace(now);
+        PruneBoneTables(now);
 
         g_mainDots = dots;
         g_mainCollectedAt = now;
@@ -285,6 +468,7 @@ namespace esp
 
         std::lock_guard<std::mutex> lock(g_mutex);
         g_dots.swap(dots);
+        g_lines.swap(lines);
         g_collectedAt = now;
         if (screen.width > 0.0f && screen.height > 0.0f)
             g_screen = screen;
@@ -343,7 +527,8 @@ namespace esp
     void Draw()
     {
         const bool showFov = gameState.showFov;
-        if (!gameState.esp && !showFov)
+        const bool showSkeleton = gameState.skeleton;
+        if (!gameState.esp && !showFov && !showSkeleton)
             return;
 
         const bool colorByVisibility = gameState.visibleOnly;
@@ -362,6 +547,21 @@ namespace esp
             const float fov = gameState.aimFov * map.scale;
             draw->AddCircle(center, fov, IM_COL32(0, 0, 0, 140), 0, 3.0f * map.scale);
             draw->AddCircle(center, fov, IM_COL32(255, 255, 255, 200), 0, 1.5f * map.scale);
+        }
+
+        // Skeletons under the dots: dark outline, then red / green like the dots.
+        if (showSkeleton)
+        {
+            const float thickness = 1.5f * map.scale;
+            for (const Line& line : snapshot.lines)
+            {
+                const ImVec2 a = map.ToOverlay(line.ax, line.ay);
+                const ImVec2 b = map.ToOverlay(line.bx, line.by);
+                const ImU32 color = (colorByVisibility && line.visible) ? IM_COL32(40, 230, 70, 230)
+                                                                        : IM_COL32(255, 40, 40, 230);
+                draw->AddLine(a, b, IM_COL32(0, 0, 0, 160), thickness * 2.0f);
+                draw->AddLine(a, b, color, thickness);
+            }
         }
 
         if (!gameState.esp)
