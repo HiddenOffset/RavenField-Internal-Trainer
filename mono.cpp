@@ -37,6 +37,9 @@ namespace
     using method_get_name_t        = const char* (*)(void* method);
     using method_signature_t       = void*  (*)(void* method);
     using signature_param_count_t  = uint32_t (*)(void* signature);
+    using signature_get_params_t   = void*  (*)(void* signature, void** iter);
+    using gchandle_new_t           = uint32_t (*)(void* obj, int32_t pinned);
+    using gchandle_free_t          = void   (*)(uint32_t handle);
 
     struct Api
     {
@@ -71,6 +74,9 @@ namespace
         method_get_name_t        method_get_name = nullptr;
         method_signature_t       method_signature = nullptr;
         signature_param_count_t  signature_get_param_count = nullptr;
+        signature_get_params_t   signature_get_params = nullptr;   // also optional: parameter type checks
+        gchandle_new_t           gchandle_new = nullptr;           // optional: bullet tracers
+        gchandle_free_t          gchandle_free = nullptr;
     };
 
     Api g_api;
@@ -142,6 +148,9 @@ namespace mono
         Resolve(module, "mono_method_get_name", g_api.method_get_name);
         Resolve(module, "mono_method_signature", g_api.method_signature);
         Resolve(module, "mono_signature_get_param_count", g_api.signature_get_param_count);
+        Resolve(module, "mono_signature_get_params", g_api.signature_get_params);
+        Resolve(module, "mono_gchandle_new", g_api.gchandle_new);
+        Resolve(module, "mono_gchandle_free", g_api.gchandle_free);
 
         g_ready = ok;
         if (ok)
@@ -272,6 +281,45 @@ namespace mono
         if (result)
             *result = exception ? nullptr : returned;
         return exception == nullptr;
+    }
+
+    bool HandlesAvailable() { return g_ready && g_api.gchandle_new && g_api.gchandle_free; }
+
+    uint32_t NewHandle(void* object)
+    {
+        return (HandlesAvailable() && object) ? g_api.gchandle_new(object, 0) : 0;
+    }
+
+    void FreeHandle(uint32_t handle)
+    {
+        if (handle && HandlesAvailable())
+            g_api.gchandle_free(handle);
+    }
+
+    bool ParamTypeName(Method* method, int index, char* out, size_t size)
+    {
+        if (!size) return false;
+        out[0] = '\0';
+        if (!g_ready || !method || index < 0 || !g_api.method_signature || !g_api.signature_get_params)
+            return false;
+        void* signature = g_api.method_signature(method);
+        if (!signature) return false;
+
+        void* iter = nullptr;
+        int i = 0;
+        while (void* type = g_api.signature_get_params(signature, &iter))
+        {
+            if (i++ != index)
+                continue;
+            if (char* name = g_api.type_get_name(type))
+            {
+                strncpy_s(out, size, name, _TRUNCATE);
+                g_api.free(name);
+                return true;
+            }
+            return false;
+        }
+        return false;
     }
 
     void* Unbox(void* boxed)

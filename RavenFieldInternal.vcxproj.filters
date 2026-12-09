@@ -40,6 +40,7 @@
     <ClInclude Include="tick.h"><Filter>Game</Filter></ClInclude>
     <ClInclude Include="silentaim.h"><Filter>Game</Filter></ClInclude>
     <ClInclude Include="flop.h"><Filter>Game</Filter></ClInclude>
+    <ClInclude Include="tracers.h"><Filter>Game</Filter></ClInclude>
     <ClInclude Include="gui.h"><Filter>Render</Filter></ClInclude>
     <ClInclude Include="render.h"><Filter>Render</Filter></ClInclude>
     <ClInclude Include="mem.h"><Filter>mem</Filter></ClInclude>
@@ -75,6 +76,7 @@
     <ClCompile Include="tick.cpp"><Filter>Game</Filter></ClCompile>
     <ClCompile Include="silentaim.cpp"><Filter>Game</Filter></ClCompile>
     <ClCompile Include="flop.cpp"><Filter>Game</Filter></ClCompile>
+    <ClCompile Include="tracers.cpp"><Filter>Game</Filter></ClCompile>
     <ClCompile Include="gui.cpp"><Filter>Render</Filter></ClCompile>
     <ClCompile Include="render.cpp"><Filter>Render</Filter></ClCompile>
     <ClCompile Include="mem.cpp"><Filter>mem</Filter></ClCompile>

@@ -24,4 +24,18 @@ namespace esp
     // How much bigger the overlay's pixels are than the game's render (1 windowed; >1 when Unity
     // stretches a lower resolution to fill the screen). Used to scale the menu to match.
     float UiScale();
+
+    // Unity screen pixels (y up from the bottom) -> overlay pixels, for anything else drawn over the
+    // game (bullet tracers). Same mapping the dots use, so it holds in scaled fullscreen too.
+    struct OverlayMap
+    {
+        float scale = 1.0f, offsetX = 0.0f, offsetY = 0.0f, gameHeight = 0.0f;
+
+        void Apply(float x, float y, float& outX, float& outY) const
+        {
+            outX = offsetX + x * scale;
+            outY = offsetY + (gameHeight - y) * scale;
+        }
+    };
+    OverlayMap CurrentOverlayMap();   // render thread
 }

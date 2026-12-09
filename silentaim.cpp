@@ -3,6 +3,7 @@
 #include "game.h"
 #include "gamestate.h"
 #include "esp.h"
+#include "tracers.h"
 #include "hooks.h"
 #include "mono.h"
 #include "mem.h"
@@ -162,6 +163,8 @@ namespace
 
         if (spread.active && !GuardedRestoreSpread(spread))
             logger::Error("silent aim: couldn't put the weapon's spread back");
+
+        tracers::OnSpawn(self, muzzle, projectile);   // guarded inside; only acts on the player's bullets
 
         return projectile;
     }

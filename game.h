@@ -125,6 +125,28 @@ namespace game
     };
     const FlopInfo& Flop();
 
+    // Whole-body bones by humanoid type (legs and feet aren't in Actor.animatedBones), for the box ESP.
+    // ActiveRaggy.HumanBoneTransformAnimated / Ragdoll(HumanBodyBones) return the bone's Transform in
+    // the animated or the ragdoll body. Only used if the parameter really is UnityEngine.HumanBodyBones.
+    struct HumanBoneInfo
+    {
+        bool  found = false;
+        void* animated = nullptr;   // ActiveRaggy.HumanBoneTransformAnimated(HumanBodyBones)
+        void* ragdoll = nullptr;    // ActiveRaggy.HumanBoneTransformRagdoll(HumanBodyBones)
+    };
+    const HumanBoneInfo& HumanBones();
+
+    // Bullet tracers. Bullets start in Weapon.SpawnProjectile (the silent aim hook, which hands each
+    // new Projectile over); Projectile.Hit(Ray, RaycastHit, ref bool) runs at every impact with the
+    // exact hit point. Kept apart so a miss here only disables tracers.
+    struct TracerInfo
+    {
+        bool  found = false;
+        void* projectileHit = nullptr;         // native code of Projectile.Hit
+        void* isActiveAndEnabled = nullptr;    // Behaviour.get_isActiveAndEnabled(): false once a bullet is back in the pool
+    };
+    const TracerInfo& Tracers();
+
     // Float literals patched inside the game's compiled code (signatures from the external trainer).
     // Located at startup; Apply/Revert only from the main thread or during unload.
     struct CodePatches

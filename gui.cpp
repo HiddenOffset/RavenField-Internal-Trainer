@@ -5,6 +5,7 @@
 #include "tick.h"
 #include "silentaim.h"
 #include "flop.h"
+#include "tracers.h"
 #include "imgui.h"
 #include <cstdio>
 
@@ -45,6 +46,7 @@ namespace
         const char* silentAim = nullptr;
         const char* skeleton = nullptr;
         const char* flop = nullptr;
+        const char* tracers = nullptr;
         bool centeredAim = true;             // part of No weapon bob
 
         Availability()
@@ -72,6 +74,12 @@ namespace
 
             skeleton = esp ? esp
                 : !game::Unity().transformGetParent ? "Unity's Transform.parent wasn't found. See trainer.log."
+                : nullptr;
+
+            tracers = core ? core
+                : !game::Tracers().found ? "The bullet or Unity methods tracers need weren't found. See trainer.log."
+                : !silentaim::Installed() ? "The bullet hook couldn't be installed. See trainer.log."
+                : tracers::Faulted() ? "Tracers hit an error and switched off. Re-inject to get them back."
                 : nullptr;
 
             flop = core ? core
@@ -190,6 +198,17 @@ void RenderGui(GameState& state)
     ImGui::SeparatorText("Aim / Visual");
     Toggle("Bot dot ESP", state.esp, a.esp);
     Toggle("Skeleton ESP", state.skeleton, a.skeleton);
+    Toggle("Box ESP", state.box, a.esp);
+    Toggle("Bullet tracers", state.tracers, a.tracers);
+
+    ImGui::BeginDisabled(a.tracers != nullptr);
+    float tracerFade = state.tracerFade;
+    if (ImGui::SliderFloat("Tracer fade", &tracerFade, 1.0f, 3.0f, "%.1f s"))
+        state.tracerFade = tracerFade;
+    if (ImGui::IsItemDeactivatedAfterEdit())
+        settings::Save();
+    ImGui::SetItemTooltip("How long a tracer takes to fade out after the bullet lands.");
+    ImGui::EndDisabled();
     Toggle("Visible targets only (green = visible)", state.visibleOnly, a.esp);
     Toggle("Aim assist (hold Left Alt)", state.aimAssist, a.esp);
     Toggle("Silent aim (inside FOV circle)", state.silentAim, a.silentAim);

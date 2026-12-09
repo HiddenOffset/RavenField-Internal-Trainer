@@ -76,6 +76,15 @@ namespace mono
 
     void* Unbox(void* boxed);
 
+    // GC handles: keep a managed object alive (and at the same address) while we hold its pointer.
+    // NewHandle returns 0 on failure. Main thread or an attached thread.
+    bool HandlesAvailable();
+    uint32_t NewHandle(void* object);
+    void FreeHandle(uint32_t handle);
+
+    // Full type name of parameter `index` (from 0), e.g. "UnityEngine.HumanBodyBones". False if unknown.
+    bool ParamTypeName(Method* method, int index, char* out, size_t size);
+
     // Writes every field of the class and its parents (name, offset, type, static).
     void DumpClass(Class* klass, FILE* out);
 

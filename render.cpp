@@ -5,6 +5,7 @@
 #include "gui.h"
 #include "gamestate.h"
 #include "esp.h"
+#include "tracers.h"
 #include <d3d11.h>
 #include <atomic>
 #include "imgui.h"
@@ -152,6 +153,7 @@ namespace
         ImGui_ImplWin32_NewFrame();
         ImGui::NewFrame();
 
+        tracers::Draw();      // under the ESP
         esp::Draw();          // always, menu open or not
         esp::Aim();
         RenderGui(gameState);

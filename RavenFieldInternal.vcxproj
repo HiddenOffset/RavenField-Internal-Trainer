@@ -133,6 +133,7 @@
     <ClInclude Include="tick.h" />
     <ClInclude Include="silentaim.h" />
     <ClInclude Include="flop.h" />
+    <ClInclude Include="tracers.h" />
     <ClInclude Include="Lib\ImGui\imconfig.h" />
     <ClInclude Include="Lib\ImGui\imgui.h" />
     <ClInclude Include="Lib\ImGui\imgui_impl_dx11.h" />
@@ -167,6 +168,7 @@
     <ClCompile Include="tick.cpp" />
     <ClCompile Include="silentaim.cpp" />
     <ClCompile Include="flop.cpp" />
+    <ClCompile Include="tracers.cpp" />
     <ClCompile Include="pch.cpp">
       <PrecompiledHeader>Create</PrecompiledHeader>
     </ClCompile>

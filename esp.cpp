@@ -7,6 +7,7 @@
 #include "log.h"
 #include "imgui.h"
 #include <algorithm>
+#include <array>
 #include <cfloat>
 #include <cmath>
 #include <mutex>
@@ -30,6 +31,23 @@ namespace
     // whole skeleton is off it, and its bones aren't projected at all.
     constexpr float kBodyReachMeters = 2.0f;
     constexpr float kDegToRad = 3.14159265f / 180.0f;
+
+    // Box ESP: the box is refitted every frame around the body's bones as they are right now, so it
+    // shrinks when crouching and goes wide and flat when prone or ragdolled. Each bone is a point with
+    // a thickness (the head's covers the top of the skull above the bone), so the box hugs the body
+    // in any pose. Unity's HumanBodyBones values:
+    struct BoxBone { int humanBone; float radius; };
+    constexpr BoxBone kBoxBones[] = {
+        { 10, 0.25f },              // Head
+        { 0,  0.15f },              // Hips
+        { 3,  0.10f }, { 4, 0.10f }, // Left / RightLowerLeg (knees)
+        { 5,  0.10f }, { 6, 0.10f }, // Left / RightFoot
+        { 17, 0.08f }, { 18, 0.08f }, // Left / RightHand
+    };
+    constexpr size_t    kBoxBoneCount = std::size(kBoxBones);
+    constexpr float     kSkeletonBoneRadius = 0.10f;   // fallback (13-bone array): any bone but the head
+    constexpr float     kBoxFallbackPad = 0.10f;       // no camera FOV: pad by this share of the box size
+    constexpr ULONGLONG kBoxBonesForgetMs = 10000;     // drop cached bones of actors not seen this long
 
     // Visible targets only (values from the external trainer).
     constexpr ULONGLONG kVisibilityGraceMs = 150;    // edge-of-cover flicker still counts as visible
@@ -84,9 +102,17 @@ namespace
         bool  visible;
     };
 
+    // A box around one enemy, in Unity screen space like Dot (y up).
+    struct Box
+    {
+        float minX, minY, maxX, maxY;
+        bool  visible;
+    };
+
     std::mutex g_mutex;
     std::vector<Dot> g_dots;      // last snapshot, used by the render thread
     std::vector<Line> g_lines;    // skeleton segments of the same snapshot
+    std::vector<Box> g_boxes;     // boxes of the same snapshot
     ULONGLONG g_collectedAt = 0;  // when it was taken; old snapshots (tick paused) aren't used
     ScreenSize g_screen;          // last known game render size (0 = unknown)
 
@@ -94,6 +120,7 @@ namespace
     {
         std::vector<Dot> dots;
         std::vector<Line> lines;
+        std::vector<Box> boxes;
         ScreenSize screen;
     };
 
@@ -141,11 +168,15 @@ namespace
     }
 
     // The bone array the game is rendering (Transform[]): the ragdoll's while knocked down / getting up.
-    uintptr_t RenderedBones(const game::Offsets& f, uintptr_t actor)
+    bool Ragdolled(const game::Offsets& f, uintptr_t actor)
     {
         const uintptr_t raggy = Read<uintptr_t>(actor + f.actorRagdoll);
-        const bool ragdolled = raggy && Read<int>(raggy + f.raggyState) != 0;
-        return Read<uintptr_t>(actor + (ragdolled ? f.actorRagdollBones : f.actorAnimatedBones));
+        return raggy && Read<int>(raggy + f.raggyState) != 0;
+    }
+
+    uintptr_t RenderedBones(const game::Offsets& f, uintptr_t actor)
+    {
+        return Read<uintptr_t>(actor + (Ragdolled(f, actor) ? f.actorRagdollBones : f.actorAnimatedBones));
     }
 
     uint64_t BoneCount(uintptr_t bones)
@@ -277,6 +308,107 @@ namespace
         }
     }
 
+    // The box bones of one actor, in its animated and its ragdoll body. Looked up once (the lookup is
+    // a managed call per bone) and kept while the actor has the same ActiveRaggy.
+    struct BoxBones
+    {
+        uintptr_t raggy = 0;
+        std::array<uintptr_t, kBoxBoneCount> animated{}, ragdoll{};
+        bool any = false;   // at least one bone found; otherwise the box falls back to the skeleton bones
+        ULONGLONG lastSeen = 0;
+    };
+    std::unordered_map<uintptr_t, BoxBones> g_boxBones;   // by actor; main thread only
+
+    uintptr_t HumanBone(void* method, uintptr_t raggy, int humanBone)
+    {
+        void* params[] = { &humanBone };
+        void* result = nullptr;
+        return mono::Invoke(method, reinterpret_cast<void*>(raggy), params, &result) ? reinterpret_cast<uintptr_t>(result) : 0;
+    }
+
+    const BoxBones* BoxBonesFor(const game::Offsets& f, uintptr_t actor, ULONGLONG now)
+    {
+        const game::HumanBoneInfo& info = game::HumanBones();
+        const uintptr_t raggy = Read<uintptr_t>(actor + f.actorRagdoll);
+        if (!info.found || !raggy)
+            return nullptr;
+
+        BoxBones& entry = g_boxBones[actor];
+        entry.lastSeen = now;
+        if (entry.raggy != raggy)
+        {
+            entry.raggy = raggy;
+            entry.any = false;
+            for (size_t i = 0; i < kBoxBoneCount; ++i)
+            {
+                entry.animated[i] = HumanBone(info.animated, raggy, kBoxBones[i].humanBone);
+                entry.ragdoll[i] = HumanBone(info.ragdoll, raggy, kBoxBones[i].humanBone);
+                entry.any |= entry.animated[i] != 0;
+            }
+        }
+        return entry.any ? &entry : nullptr;
+    }
+
+    void PruneBoxBones(ULONGLONG now)
+    {
+        for (auto it = g_boxBones.begin(); it != g_boxBones.end();)
+            it = (now - it->second.lastSeen > kBoxBonesForgetMs) ? g_boxBones.erase(it) : std::next(it);
+    }
+
+    // Grows a screen-space box to hold points, each widened by its thickness at its own depth.
+    struct BoxFit
+    {
+        float minX = FLT_MAX, minY = FLT_MAX, maxX = -FLT_MAX, maxY = -FLT_MAX;
+        int points = 0;
+
+        void Add(void* camera, uintptr_t transform, float radius, float pixelsPerMeter)
+        {
+            Vector3 world{}, point{};
+            if (!transform || !WorldPosition(transform, world) || !ScreenPoint(camera, world, point) || point.z <= 0.0f)
+                return;
+            const float r = pixelsPerMeter > 0.0f ? pixelsPerMeter * radius / point.z : 0.0f;
+            minX = (std::min)(minX, point.x - r);
+            maxX = (std::max)(maxX, point.x + r);
+            minY = (std::min)(minY, point.y - r);
+            maxY = (std::max)(maxY, point.y + r);
+            ++points;
+        }
+    };
+
+    // Fits a box to the body the game is drawing (animated, or the ragdoll while knocked down).
+    void AddBox(std::vector<Box>& boxes, void* camera, const ScreenSize& view, const game::Offsets& f,
+                uintptr_t actor, uintptr_t skeletonBones, float pixelsPerMeter, bool visible, ULONGLONG now)
+    {
+        BoxFit fit;
+        if (const BoxBones* bones = BoxBonesFor(f, actor, now))
+        {
+            const auto& set = Ragdolled(f, actor) ? bones->ragdoll : bones->animated;
+            for (size_t i = 0; i < kBoxBoneCount; ++i)
+                fit.Add(camera, set[i], kBoxBones[i].radius, pixelsPerMeter);
+        }
+        else
+        {
+            // No humanoid lookup: the 13 skeleton bones (no legs, so the box stops at the hips).
+            const uint64_t count = BoneCount(skeletonBones);
+            for (uint64_t i = 0; i < count; ++i)
+                fit.Add(camera, Bone(skeletonBones, i), i == kHeadBone ? kBoxBones[0].radius : kSkeletonBoneRadius,
+                        pixelsPerMeter);
+        }
+        if (fit.points < 2)
+            return;
+
+        if (pixelsPerMeter <= 0.0f)
+        {
+            const float pad = kBoxFallbackPad * (std::max)(fit.maxX - fit.minX, fit.maxY - fit.minY);
+            fit.minX -= pad; fit.maxX += pad; fit.minY -= pad; fit.maxY += pad;
+        }
+
+        // Only what's on screen.
+        if (view.Known() && (fit.maxX < 0.0f || fit.minX > view.width || fit.maxY < 0.0f || fit.minY > view.height))
+            return;
+        boxes.push_back({ fit.minX, fit.minY, fit.maxX, fit.maxY, visible });
+    }
+
     // ActorManager.actorsCanSeeEachOther: the game's own AI line-of-sight table. Rows are team 0
     // actors and columns team 1, both by teamActorIndex; refreshed continuously by the game.
     struct VisibilityTable
@@ -355,6 +487,7 @@ namespace
         {
             snapshot.dots = g_dots;
             snapshot.lines = g_lines;
+            snapshot.boxes = g_boxes;
         }
         return snapshot;
     }
@@ -395,6 +528,7 @@ namespace esp
     {
         std::vector<Dot> dots;
         std::vector<Line> lines;
+        std::vector<Box> boxes;
 
         const game::Offsets& f = game::Fields();
         const game::UnityMethods& unity = game::Unity();
@@ -408,12 +542,14 @@ namespace esp
 
         // Dots are needed for the ESP, aim assist and silent aim; the skeleton needs the same enemy list.
         const bool skeleton = gameState.skeleton && unity.transformGetParent;
-        const bool wanted = gameState.esp || gameState.aimAssist || gameState.silentAim || skeleton;
+        const bool box = gameState.box;
+        const bool body = skeleton || box;   // features that need the whole body, not just the head
+        const bool wanted = gameState.esp || gameState.aimAssist || gameState.silentAim || body;
         if (wanted && f.ok && player && manager && unity.cameraWorldToScreen)
         {
             void* camera = nullptr;
             mono::Invoke(unity.cameraGetMain, nullptr, nullptr, &camera);
-            const float pixelsPerMeter = skeleton ? PixelsPerMeter(camera, screen) : 0.0f;
+            const float pixelsPerMeter = body ? PixelsPerMeter(camera, screen) : 0.0f;
 
             const bool checkVisibility = gameState.visibleOnly;
             VisibilityTable table;
@@ -447,19 +583,22 @@ namespace esp
                 // reach it. Off-screen heads also drop out of aim assist / silent aim targets.
                 const bool dotOnScreen = screen.Contains(point.x, point.y);
                 const float reach = pixelsPerMeter > 0.0f ? pixelsPerMeter * kBodyReachMeters / point.z : FLT_MAX;
-                const bool bodyOnScreen = skeleton && screen.Contains(point.x, point.y, reach);
+                const bool bodyOnScreen = body && screen.Contains(point.x, point.y, reach);
                 if (!dotOnScreen && !bodyOnScreen)
                     continue;
 
                 const bool visible = checkVisibility && IsVisible(table, f, actor, team, now);
                 if (dotOnScreen)
                     dots.push_back({ point.x, point.y, visible, actor, head, world });
-                if (bodyOnScreen)
+                if (bodyOnScreen && skeleton)
                     AddSkeleton(lines, camera, screen, bones, visible, now);
+                if (bodyOnScreen && box)
+                    AddBox(boxes, camera, screen, f, actor, bones, pixelsPerMeter, visible, now);
             }
         }
         PruneGrace(now);
         PruneBoneTables(now);
+        PruneBoxBones(now);
 
         g_mainDots = dots;
         g_mainCollectedAt = now;
@@ -469,6 +608,7 @@ namespace esp
         std::lock_guard<std::mutex> lock(g_mutex);
         g_dots.swap(dots);
         g_lines.swap(lines);
+        g_boxes.swap(boxes);
         g_collectedAt = now;
         if (screen.width > 0.0f && screen.height > 0.0f)
             g_screen = screen;
@@ -524,11 +664,28 @@ namespace esp
         return (std::max)(1.0f, (std::min)(scale, 4.0f));
     }
 
+    OverlayMap CurrentOverlayMap()
+    {
+        ScreenSize screen;
+        {
+            std::lock_guard<std::mutex> lock(g_mutex);
+            screen = g_screen;
+        }
+        const ScreenMap map(screen, ImGui::GetIO().DisplaySize);
+        OverlayMap out;
+        out.scale = map.scale;
+        out.offsetX = map.offsetX;
+        out.offsetY = map.offsetY;
+        out.gameHeight = map.gameHeight;
+        return out;
+    }
+
     void Draw()
     {
         const bool showFov = gameState.showFov;
         const bool showSkeleton = gameState.skeleton;
-        if (!gameState.esp && !showFov && !showSkeleton)
+        const bool showBox = gameState.box;
+        if (!gameState.esp && !showFov && !showSkeleton && !showBox)
             return;
 
         const bool colorByVisibility = gameState.visibleOnly;
@@ -547,6 +704,21 @@ namespace esp
             const float fov = gameState.aimFov * map.scale;
             draw->AddCircle(center, fov, IM_COL32(0, 0, 0, 140), 0, 3.0f * map.scale);
             draw->AddCircle(center, fov, IM_COL32(255, 255, 255, 200), 0, 1.5f * map.scale);
+        }
+
+        // Boxes under everything else: dark outline, then red / green like the dots.
+        if (showBox)
+        {
+            const float thickness = 1.5f * map.scale;
+            for (const Box& box : snapshot.boxes)
+            {
+                const ImVec2 topLeft = map.ToOverlay(box.minX, box.maxY);   // Unity y is up
+                const ImVec2 bottomRight = map.ToOverlay(box.maxX, box.minY);
+                const ImU32 color = (colorByVisibility && box.visible) ? IM_COL32(40, 230, 70, 230)
+                                                                      : IM_COL32(255, 40, 40, 230);
+                draw->AddRect(topLeft, bottomRight, IM_COL32(0, 0, 0, 160), 0.0f, 0, thickness * 3.0f);
+                draw->AddRect(topLeft, bottomRight, color, 0.0f, 0, thickness);
+            }
         }
 
         // Skeletons under the dots: dark outline, then red / green like the dots.

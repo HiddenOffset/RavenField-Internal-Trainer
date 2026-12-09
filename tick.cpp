@@ -5,6 +5,7 @@
 #include "features.h"
 #include "esp.h"
 #include "flop.h"
+#include "tracers.h"
 #include "mem.h"
 #include "log.h"
 #include <atomic>
@@ -91,6 +92,7 @@ namespace
         features::Tick(self);
         flop::Tick(game::PlayerActor());
         esp::Collect(game::PlayerActor());
+        tracers::Collect();
         ReadPlayer(self, snap);
 
         std::lock_guard<std::mutex> lock(g_snapshotMutex);

@@ -4,6 +4,7 @@
 #include "mem.h"
 #include "log.h"
 #include <cstdio>
+#include <cstring>
 
 namespace
 {
@@ -364,6 +365,72 @@ namespace
             logger::Warn("Flop: no way to leave a seat found; enemies in vehicles stay seated");
     }
 
+    game::HumanBoneInfo g_humanBones;
+
+    // One of the HumanBoneTransform* methods, only if its single parameter is HumanBodyBones.
+    void* HumanBoneMethod(const char* name)
+    {
+        mono::Method* method = mono::FindMethod(g_classes[kActiveRaggy], name, 1);
+        char type[128] = "";
+        if (!method)
+            logger::Warn("ActiveRaggy.%s not found", name);
+        else if (!mono::ParamTypeName(method, 0, type, sizeof(type)) || strcmp(type, "UnityEngine.HumanBodyBones") != 0)
+        {
+            logger::Warn("ActiveRaggy.%s takes '%s', not HumanBodyBones; not used", name, type[0] ? type : "?");
+            method = nullptr;
+        }
+        return method;
+    }
+
+    void ResolveHumanBones()
+    {
+        game::HumanBoneInfo s;
+        s.animated = HumanBoneMethod("HumanBoneTransformAnimated");
+        s.ragdoll = HumanBoneMethod("HumanBoneTransformRagdoll");
+        s.found = s.animated && s.ragdoll;
+        g_humanBones = s;
+
+        if (s.found)
+            logger::Info("box ESP: humanoid bone lookup found (ActiveRaggy.HumanBoneTransformAnimated/Ragdoll)");
+        else
+            logger::Warn("box ESP: humanoid bone lookup unavailable; boxes fit the 13 skeleton bones (no legs)");
+    }
+
+    game::TracerInfo g_tracers;
+
+    void ResolveTracers(mono::Image* image)
+    {
+        game::TracerInfo s;
+        mono::Class* projectile = mono::FindClass(image, "", "Projectile");
+        mono::Method* hit = projectile ? mono::FindMethod(projectile, "Hit", 3) : nullptr;
+
+        // The detour reads RaycastHit.point from the second argument, so check that's what it is.
+        char ray[128] = "", raycastHit[128] = "";
+        const bool typesOk = hit && mono::ParamTypeName(hit, 0, ray, sizeof(ray)) && strcmp(ray, "UnityEngine.Ray") == 0
+                          && mono::ParamTypeName(hit, 1, raycastHit, sizeof(raycastHit))
+                          && strcmp(raycastHit, "UnityEngine.RaycastHit") == 0;
+        if (!hit)
+            logger::Warn("Projectile.Hit not found; tracers end at the bullet's last position");
+        else if (!typesOk)
+            logger::Warn("Projectile.Hit takes (%s, %s), not (Ray, RaycastHit); not hooked", ray, raycastHit);
+        s.projectileHit = typesOk ? mono::CompileMethod(hit) : nullptr;
+
+        mono::Image* core = mono::LoadedImage("UnityEngine.CoreModule");
+        mono::Class* behaviour = mono::FindClass(core, "UnityEngine", "Behaviour");
+        s.isActiveAndEnabled = mono::FindMethod(behaviour, "get_isActiveAndEnabled", 0);
+
+        s.found = s.isActiveAndEnabled && mono::HandlesAvailable() && g_unity.componentGetTransform
+               && g_unity.transformGetPosition && g_unity.transformGetForward;
+        g_tracers = s;
+
+        if (s.found)
+            logger::Info("tracers: Projectile.Hit %p, Behaviour.isActiveAndEnabled found", s.projectileHit);
+        else
+            logger::Error("tracers unavailable: isActiveAndEnabled %p, GC handles %d, Unity transform methods %d",
+                          s.isActiveAndEnabled, mono::HandlesAvailable() ? 1 : 0,
+                          (g_unity.componentGetTransform && g_unity.transformGetPosition && g_unity.transformGetForward) ? 1 : 0);
+    }
+
     // ActorManager.instance lives at staticData + instanceOffset.
     uintptr_t g_actorManagerStatics = 0;
     uint32_t  g_instanceOffset = 0;
@@ -462,6 +529,8 @@ namespace game
             ResolveUnityMethods();
             ResolveSilentAim();
             ResolveFlop();
+            ResolveHumanBones();
+            ResolveTracers(image);
             LocateDamageFlinch();
             if (g_lateUpdate)
                 LocateHipPitch(g_lateUpdate);
@@ -475,6 +544,8 @@ namespace game
     CodePatches& Patches() { return g_patches; }
     const SilentAimInfo& SilentAim() { return g_silentAim; }
     const FlopInfo& Flop() { return g_flop; }
+    const HumanBoneInfo& HumanBones() { return g_humanBones; }
+    const TracerInfo& Tracers() { return g_tracers; }
 
     uintptr_t PlayerActor()
     {

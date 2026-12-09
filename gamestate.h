@@ -25,6 +25,9 @@ struct GameState
     // Aim / visual
     std::atomic<bool> esp{ false };             // dot on enemy heads
     std::atomic<bool> skeleton{ false };        // skeleton lines on enemies
+    std::atomic<bool> box{ false };             // 2D box around each enemy's whole body (fits crouch / prone)
+    std::atomic<bool> tracers{ false };         // blue line along each of your bullets' paths until it lands
+    std::atomic<float> tracerFade{ 1.0f };      // seconds a landed tracer takes to fade out (1-3)
     std::atomic<bool> visibleOnly{ false };     // game's line-of-sight table: green/red, aim skips hidden
     std::atomic<bool> aimAssist{ false };       // pulls toward the nearest head while Left Alt is held
     std::atomic<bool>  silentAim{ false };      // redirects your bullets to the head nearest the crosshair in the FOV

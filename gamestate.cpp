@@ -55,12 +55,18 @@ namespace settings
         gameState.noBob           = ReadBool(L"noBob");
         gameState.esp             = ReadBool(L"esp");
         gameState.skeleton        = ReadBool(L"skeleton");
+        gameState.box             = ReadBool(L"box");
+        gameState.tracers         = ReadBool(L"tracers");
         gameState.noDamageFlinch  = ReadBool(L"noDamageFlinch");
         gameState.visibleOnly     = ReadBool(L"visibleOnly");
         gameState.aimAssist       = ReadBool(L"aimAssist");
 
         gameState.silentAim       = ReadBool(L"silentAim");
         gameState.showFov         = ReadBool(L"showFov");
+
+        float tracerFade = ReadFloat(L"tracerFade", 1.0f);
+        if (tracerFade < 1.0f || tracerFade > 3.0f) tracerFade = 1.0f;
+        gameState.tracerFade = tracerFade;
 
         float fov = ReadFloat(L"aimFov", 150.0f);
         if (fov < 20.0f || fov > 600.0f) fov = 150.0f;
@@ -88,12 +94,15 @@ namespace settings
         WriteBool(L"noBob", gameState.noBob);
         WriteBool(L"esp", gameState.esp);
         WriteBool(L"skeleton", gameState.skeleton);
+        WriteBool(L"box", gameState.box);
+        WriteBool(L"tracers", gameState.tracers);
         WriteBool(L"noDamageFlinch", gameState.noDamageFlinch);
         WriteBool(L"visibleOnly", gameState.visibleOnly);
         WriteBool(L"aimAssist", gameState.aimAssist);
         WriteBool(L"silentAim", gameState.silentAim);
         WriteBool(L"showFov", gameState.showFov);
         WriteFloat(L"aimFov", gameState.aimFov);
+        WriteFloat(L"tracerFade", gameState.tracerFade);
         WriteFloat(L"speed", gameState.speed);
     }
 }

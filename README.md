@@ -77,6 +77,9 @@ while the menu is open the cursor is freed and mouse-look pauses so you can clic
 | feature | what it does |
 |---|---|
 | bot dot esp | draws a dot on every living enemy's head |
+| box esp | a box around each enemy's whole body, refitted every frame so it follows crouching, lying down and ragdolls; red, or green when visible with visible targets only |
+| bullet tracers | a blue line along each of your bullets' paths, from the muzzle to where it lands (bullet drop included), then it fades out |
+| tracer fade | slider from 1.0 to 3.0 s: how long a tracer takes to fade out after its bullet lands |
 | visible targets only | dots turn green when visible, red behind cover; aim assist skips hidden enemies |
 | aim assist | while holding left alt, pulls toward the nearest head inside the aim fov |
 | silent aim | your bullets fly to the nearest head inside the aim fov while the camera stays put |

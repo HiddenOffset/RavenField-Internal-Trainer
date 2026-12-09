@@ -11,6 +11,7 @@
 #include "tick.h"
 #include "features.h"
 #include "silentaim.h"
+#include "tracers.h"
 #include <string>
 
 namespace
@@ -128,6 +129,7 @@ namespace
 
         settings::Load(ModuleDirFile(L"trainer.ini").c_str());
         restore::Register("features", [] { features::RestoreAll(); });
+        restore::Register("tracers", [] { tracers::ReleaseAll(); });
 
         const bool windowFound = WaitForGameWindow() != nullptr;
         if (windowFound)
@@ -149,6 +151,8 @@ namespace
             if (tick::InstallHook(game::PlayerFpParentLateUpdate()))
                 hooks::EnableAll();
             if (silentaim::InstallHook())
+                hooks::EnableAll();
+            if (tracers::InstallHook())
                 hooks::EnableAll();
 
             logger::Info("hooks enabled. INSERT = menu, END = unload");
